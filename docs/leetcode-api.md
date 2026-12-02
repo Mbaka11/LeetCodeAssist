@@ -87,6 +87,21 @@ unit): the current streak counts consecutive active days ending today, or yester
 yet; the longest streak is the longest run in the returned data; the heat grid covers the last 16 weeks.
 `streak` and `totalActiveDays` as reported by LeetCode are stored for reference but not displayed.
 
+### 4. Daily challenge (requested by the extension, optional)
+
+| | |
+|---|---|
+| Method / route | `POST https://leetcode.com/graphql` with `Content-Type: application/json` |
+| Request body | `{"query": "query questionOfToday { activeDailyCodingChallengeQuestion { date link question { titleSlug title difficulty isPaidOnly topicTags { name } } } }", "variables": {}}` |
+| Whitelisted response fields | `data.activeDailyCodingChallengeQuestion.date` (UTC, `YYYY-MM-DD`) and `.question.{titleSlug, title, difficulty, isPaidOnly, topicTags[].name}`. Everything else is dropped |
+| Validation | slug `[a-z0-9-]` up to 100 characters, title 1-150 characters, difficulty exactly Easy / Medium / Hard, at most 12 tags of up to 40 characters; any other shape is a `bad-response` (fail closed) |
+| Authentication | none. Same anonymous request as section 3: `credentials: 'omit'`, no cookie, token or CSRF header, `referrerPolicy: 'no-referrer'`, `redirect: 'error'`, 10 s deadline, 256 KiB limit |
+| Limits | off until the user clicks *Show the LeetCode daily* on Today (`showDaily` in the LeetCode prefs). Then one request when today's daily (UTC date) is not cached yet, at most every 10 minutes after an attempt, also after a failure; *Try again* at most once a minute; 429 / 401 / 403 pause everything for 15 minutes. Cached under `leetcodeAssist.leetcodeDaily.v1`; cleared by *Reset all data* |
+| Evidence / confidence | **live-checked** on 2026-12-01 with one anonymous request from a terminal: HTTP 200 with exactly this shape. Still not a documented API, so it may change |
+
+The daily changes at 00:00 UTC, which is not the app's 04:00 training day, so the card shows LeetCode's own date.
+Starting it stores the problem's title, difficulty and tags in `state.extraProblems` (see SPEC, section 2).
+
 ## Refreshing this document (verification steps)
 
 Do this only in a browser profile you own, signed in as yourself, and only for your own submissions:

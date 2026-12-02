@@ -17,6 +17,8 @@ export interface AppActions {
   startActivity(id: string): Promise<void>;
   /** Starts practice on a problem outside today's plan; see `commands.startExtraPractice`. */
   startExtraPractice(slug: string): Promise<void>;
+  /** Starts the LeetCode daily as optional extra practice; see `commands.startDaily`. */
+  startDaily(daily: commands.DailyInput): Promise<void>;
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
   markApproachFound(id: string): Promise<void>;
@@ -61,6 +63,7 @@ export function createActions(store: AppStore, now: Clock = Date.now): AppAction
     },
     startExtraPractice: (slug) =>
       store.update((s) => commands.startExtraPractice(s, slug, now()).state),
+    startDaily: (daily) => store.update((s) => commands.startDaily(s, daily, now()).state),
     pause: (id) => store.update((s) => commands.pauseActivity(s, id, now())),
     resume: (id) => store.update((s) => commands.resumeActivity(s, id, now())),
     markApproachFound: (id) => store.update((s) => commands.recordApproachFound(s, id, now())),

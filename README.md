@@ -443,6 +443,12 @@ star sits at the end of each row so titles stay aligned. See [metadata provenanc
 - **LeetCode streak:** add your LeetCode username in **Settings** to see your submission streak and a
   compact 16-week heat grid (with Refresh, your username and the data age) next to the Calendar overview. It makes one anonymous request to leetcode.com per refresh
   (at most hourly) and only reads your public profile calendar.
+- **LeetCode daily:** on Today, *Show the LeetCode daily* turns on LeetCode's problem of the day as an optional
+  extra (one anonymous request to leetcode.com a day, only its name, difficulty and topics). The daily is usually
+  outside the NeetCode 150, so it shows LeetCode's own difficulty and topic tags instead of a roadmap category, and it
+  never counts toward pace, the daily cap or the 100 program problems. Solved alone it is finished; with a hint, the
+  solution or when stuck it comes back once as a rebuild 3 days later. It appears in Logs, the Calendar and the side
+  panel like any problem; it is never part of the Roadmap.
 - **Coloured timers:** green, amber ("near limit") and red ("over budget") against the budget on the
   card, plus help-ladder cues at 15 and 35 minutes on new problems.
 - Both LeetCode features rely on endpoints that are not publicly documented. The v2 result route and its

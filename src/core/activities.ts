@@ -46,6 +46,9 @@ export const REVIEW_OFFSETS = { recall: 1, rebuild: 3, resolve: 7, blind: 21 } a
  */
 export const BONUS_REBUILD_OFFSETS = [2, 6] as const;
 
+/** A problem outside the program (the LeetCode daily) that was not solved alone comes back once, this many days later. */
+export const EXTRA_REBUILD_OFFSET = 3;
+
 /** Flat budget of a benchmark problem in minutes (a pair is 2 x 30 = 60). */
 export const BENCHMARK_BUDGET_MIN = 30;
 

@@ -2589,3 +2589,20 @@ label > select,
   font-size: 0.8rem;
   white-space: nowrap;
 }
+
+/* LeetCode daily (Today) */
+.daily-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.daily-title {
+  font-weight: 600;
+}
+
+.daily-tags {
+  margin: 0;
+  font-size: 0.85rem;
+}

@@ -9,10 +9,12 @@ import {
   type FetchCalendarResult,
   type ProfileCache,
 } from './leetcodeProfile';
+import { fetchDaily, refreshDaily, type DailyCache, type FetchDailyResult } from './leetcodeDaily';
 import { RUNTIME_SUBMISSION_KIND, validateSubmissionEvent } from './leetcodeSubmissions';
 import type { LeetCodeStorage } from './leetcodeStorage';
 
 export const REFRESH_PROFILE_KIND = 'leetcode-assist:refresh-profile';
+export const REFRESH_DAILY_KIND = 'leetcode-assist:refresh-daily';
 
 export interface MessageSender {
   id?: string | undefined;
@@ -26,8 +28,11 @@ export interface LeetCodeBackgroundDeps {
   /** `chrome.runtime.getURL('')`, the prefix of every extension page URL. */
   extensionUrlPrefix: string;
   fetchCalendar?: (username: string) => Promise<FetchCalendarResult>;
+  fetchDaily?: () => Promise<FetchDailyResult>;
   now(): number;
 }
+
+export type DailyRefreshResponse = { ok: true; cache: DailyCache | null } | { ok: false; message: string };
 
 export type RefreshResponse = { ok: true; cache: ProfileCache | null } | { ok: false; message: string };
 
@@ -38,7 +43,9 @@ export interface LeetCodeBackground {
 
 export function createLeetCodeBackground(deps: LeetCodeBackgroundDeps): LeetCodeBackground {
   const fetchCalendar = deps.fetchCalendar ?? ((username: string) => fetchUserCalendar(username));
+  const getDaily = deps.fetchDaily ?? (() => fetchDaily());
   let refreshing: Promise<ProfileCache | null> | null = null;
+  let refreshingDaily: Promise<DailyCache | null> | null = null;
 
   const handleSubmission = async (event: unknown): Promise<{ stored: boolean }> => {
     const valid = validateSubmissionEvent(event);
@@ -69,6 +76,18 @@ export function createLeetCodeBackground(deps: LeetCodeBackgroundDeps): LeetCode
     return { ok: true, cache: await refreshing };
   };
 
+  const handleDailyRefresh = async (force: boolean): Promise<DailyRefreshResponse> => {
+    // The daily is optional: nothing is requested unless the user turned it on.
+    if (!(await deps.storage.readPrefs()).showDaily) return { ok: true, cache: await deps.storage.readDaily() };
+    refreshingDaily ??= refreshDaily(
+      { read: () => deps.storage.readDaily(), write: (cache) => deps.storage.writeDaily(cache), fetchDaily: getDaily, now: deps.now },
+      force,
+    ).finally(() => {
+      refreshingDaily = null;
+    });
+    return { ok: true, cache: await refreshingDaily };
+  };
+
   return {
     handleMessage(message, sender) {
       if (typeof message !== 'object' || message === null) return null;
@@ -84,6 +103,15 @@ export function createLeetCodeBackground(deps: LeetCodeBackgroundDeps): LeetCode
         if (typeof sender.url !== 'string' || !sender.url.startsWith(deps.extensionUrlPrefix)) return null;
         return handleRefresh((message as { force?: unknown }).force === true).catch(
           (error: unknown): RefreshResponse => ({
+            ok: false,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+      if (kind === REFRESH_DAILY_KIND) {
+        if (typeof sender.url !== 'string' || !sender.url.startsWith(deps.extensionUrlPrefix)) return null;
+        return handleDailyRefresh((message as { force?: unknown }).force === true).catch(
+          (error: unknown): DailyRefreshResponse => ({
             ok: false,
             message: error instanceof Error ? error.message : String(error),
           }),

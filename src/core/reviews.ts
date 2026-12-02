@@ -1,6 +1,7 @@
 import { isBonusProblem } from '../data/bonus';
 import {
   BONUS_REBUILD_OFFSETS,
+  EXTRA_REBUILD_OFFSET,
   REVIEW_OFFSETS,
   REVIEW_STRENGTH,
   createActivity,
@@ -137,6 +138,14 @@ export function applyOutcome(state: AppState, activityId: string, completion: Co
       if (activity.type === 'new' && isBonusProblem(slug)) {
         // A bonus problem is optional work: two rebuilds and nothing else (no recall, resolve or blind).
         for (const days of BONUS_REBUILD_OFFSETS) schedule('rebuild', days);
+      } else if (activity.type === 'new' && next.extraProblems?.[slug] !== undefined) {
+        // A problem outside the program (the LeetCode daily) comes back at most once: solved alone it is done,
+        // otherwise one rebuild a few days later.
+        if (outcome === 'solo') next = withStatus(next, slug, 'reviewed');
+        else {
+          schedule('rebuild', EXTRA_REBUILD_OFFSET);
+          next = withStatus(next, slug, 'learning');
+        }
       } else {
         schedule('recall', REVIEW_OFFSETS.recall);
         schedule('rebuild', REVIEW_OFFSETS.rebuild);
@@ -153,7 +162,7 @@ export function applyOutcome(state: AppState, activityId: string, completion: Co
       if (isFailure(outcome)) {
         schedule('retry', 1);
         next = withStatus(next, slug, 'consolidating');
-      } else if (activity.type === 'rebuild' && isBonusProblem(slug) && outcome === 'solo' &&
+      } else if (activity.type === 'rebuild' && (isBonusProblem(slug) || next.extraProblems?.[slug] !== undefined) && outcome === 'solo' &&
         !hasPlanned(activities, slug, 'rebuild') && next.problemStatus[slug] !== 'mastered') {
         // The last rebuild of a bonus problem, done solo: the problem counts as reviewed.
         next = withStatus(next, slug, 'reviewed');
@@ -165,7 +174,10 @@ export function applyOutcome(state: AppState, activityId: string, completion: Co
       break;
     }
     case 'resolve': {
-      if (outcome === 'solo') {
+      if (next.extraProblems?.[slug] !== undefined) {
+        // A repeated daily is optional practice: it adds no further reviews.
+        next = withStatus(next, slug, outcome === 'solo' ? 'reviewed' : 'consolidating');
+      } else if (outcome === 'solo') {
         if (next.problemStatus[slug] !== 'mastered') next = withStatus(next, slug, 'reviewed');
         if (next.problemStatus[slug] !== 'mastered' && !hasPlanned(activities, slug, 'blind')) {
           // resolve-day + 14: blind stays 21 days after the original `new`.

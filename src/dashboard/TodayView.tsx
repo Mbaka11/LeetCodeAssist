@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ProblemActivities } from '../components/ProblemActivities';
 import { Badge } from '../components/Badge';
 import { BonusOffers } from '../components/BonusOffers';
+import { DailyCard } from '../components/DailyCard';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ProgressBar } from '../components/ProgressBar';
@@ -205,6 +206,8 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
           reviews={bonusReviews}
           history={state.activities}
         />
+
+        <DailyCard state={state} now={now} actions={actions} />
 
         {plan.missedBenchmarks.length > 0 ? (
           <Card title={`Missed benchmarks (${plan.missedBenchmarks.length})`}>

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { normalizeProfileCache, type ProfileCache } from './leetcodeProfile';
-import { REFRESH_PROFILE_KIND } from './leetcodeBackground';
+import { REFRESH_DAILY_KIND, REFRESH_PROFILE_KIND } from './leetcodeBackground';
+import { normalizeDailyCache, type DailyCache } from './leetcodeDaily';
 import {
+  DAILY_CACHE_KEY,
   DEFAULT_PREFS,
   LEETCODE_PREFS_KEY,
   PROFILE_CACHE_KEY,
@@ -19,6 +21,8 @@ const NO_EVENTS: readonly SubmissionEvent[] = [];
 const eventsValue = createWatchedValue<readonly SubmissionEvent[]>(SUBMISSION_EVENTS_KEY, normalizeEvents, NO_EVENTS);
 const profileValue = createWatchedValue<ProfileCache | null>(PROFILE_CACHE_KEY, normalizeProfileCache, null);
 
+const dailyValue = createWatchedValue<DailyCache | null>(DAILY_CACHE_KEY, normalizeDailyCache, null);
+
 function useWatched<T>(value: WatchedValue<T>): T {
   return useSyncExternalStore(value.subscribe, value.getSnapshot, value.getSnapshot);
 }
@@ -26,6 +30,12 @@ function useWatched<T>(value: WatchedValue<T>): T {
 export const useLeetCodePrefs = (): LeetCodePrefs => useWatched(prefsValue);
 export const useSubmissionEvents = (): readonly SubmissionEvent[] => useWatched(eventsValue);
 export const useProfileCache = (): ProfileCache | null => useWatched(profileValue);
+export const useDailyCache = (): DailyCache | null => useWatched(dailyValue);
+
+/** Asks the background worker for today's daily (it decides whether a request is allowed and whether it is turned on). */
+export async function requestDailyRefresh(force: boolean): Promise<void> {
+  await chrome.runtime.sendMessage({ kind: REFRESH_DAILY_KIND, force });
+}
 
 /** Asks the background worker to refresh the streak data (it decides whether a request is allowed). */
 export function requestProfileRefresh(force: boolean): Promise<void> {

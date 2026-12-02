@@ -521,6 +521,19 @@ automatically or with the *Refresh* button (at most once a minute). The Calendar
 card computed locally from `submissionCalendar` over **UTC days**: current streak (ending today, or yesterday
 when today is still empty), longest streak in the returned data, active days this year, a 16-week heat grid,
 a link to the profile, *Updated N min ago*, error states and a *Set your username in Settings* empty state.
+**LeetCode daily (0.19.0).** Optional card on Today (`showDaily` in the LeetCode prefs, default off). The background
+worker reads `activeDailyCodingChallengeQuestion` (docs/leetcode-api.md, section 4) and caches it under
+`leetcodeAssist.leetcodeDaily.v1`. *Start the daily* (`commands.startDaily`) stores the problem in the optional
+`state.extraProblems[slug]` (`{ title, difficulty, tags, source: 'daily', date }`; a sync collection, validated by
+`validateState`, never in a catalog, the queue or the bonus pool) and starts an extra `new` activity for the training day.
+`getProblem(slug)` falls back to a registry of these problems (`data/extraProblems.ts`, refreshed by `validateState`), so
+titles, difficulty-based budgets and Logs/Calendar/side panel work; `getCatalogProblem` is the catalog only. They have no
+NeetCode category: LeetCode's topic tags are shown as labels. It is extra practice (`extra: true`, not in pace, the cap or
+`programGoal`). Review rule in `applyOutcome`: `new` solved Solo = finished (status reviewed, nothing scheduled); any other
+outcome schedules one rebuild `EXTRA_REBUILD_OFFSET` (3) days later, whose Solo completion marks it reviewed (a failed one
+plans the usual retry); a repeated daily (`resolve`) adds nothing. A daily that is a NeetCode 150 problem just starts that
+problem.
+
 Username and detection preference live in the key `leetcodeAssist.leetcodePrefs.v1`, not in `Settings`, so
 the stored `AppState` format is unchanged; the JSON export only carries the username and the two detection switches in the
 optional `leetcodeSettings` section (never events or the streak cache). *Reset all data* also clears the three LeetCode keys.

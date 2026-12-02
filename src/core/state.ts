@@ -1,4 +1,5 @@
 import { CATEGORY_NAMES } from '../data/neetcode150';
+import { registerExtraProblems } from '../data/extraProblems';
 import { COMPANIES } from '../data/companies';
 import { INTERVIEW_STEPS, type InterviewChecklist, type InterviewPrep, type SimulationRecord, type DrillSessionRecord } from './practiceTypes';
 import { isConsolidationDay } from '../data/program';
@@ -6,6 +7,7 @@ import { BUDGETED_TYPES, DIFFICULTIES } from './activities';
 import { catalogProblems, type CatalogId } from './catalog';
 import { addDays, dayIndex, isValidDateString } from './dates';
 import type {
+  ExtraProblem,
   Activity,
   ActivityStatus,
   ActivityType,
@@ -441,6 +443,10 @@ export function validateState(value: unknown): AppState {
     if (new Set(queue).size !== queue.length) fail('queue', 'duplicate slug');
   }
 
+  const extraProblems = o.extraProblems === undefined ? undefined : Object.fromEntries(
+    Object.entries(asObject(o.extraProblems, 'extraProblems')).map(([slug, entry]) => [slug, validateExtraProblem(entry, slug)]));
+  registerExtraProblems(extraProblems);
+
   return {
     version: STATE_VERSION,
     settings: validateSettings(o.settings),
@@ -454,6 +460,27 @@ export function validateState(value: unknown): AppState {
     ...(simulations !== undefined ? { simulations } : {}),
     ...(drillSessions !== undefined ? { drillSessions } : {}),
     ...(interviewPrep !== undefined ? { interviewPrep } : {}),
+    ...(extraProblems !== undefined ? { extraProblems } : {}),
+  };
+}
+
+function validateExtraProblem(value: unknown, slug: string): ExtraProblem {
+  const path = `extraProblems.${slug}`;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100) fail(path, 'expected a LeetCode slug');
+  const o = asObject(value, path);
+  const title = asString(o.title, `${path}.title`).trim();
+  if (title === '' || title.length > 150) fail(`${path}.title`, 'expected 1-150 characters');
+  if (!Array.isArray(o.tags) || o.tags.length > 12) fail(`${path}.tags`, 'expected at most 12 tags');
+  const tags = o.tags.map((t, i) => asString(t, `${path}.tags[${i}]`));
+  if (tags.some((t) => t === '' || t.length > 40)) fail(`${path}.tags`, 'expected 1-40 characters per tag');
+  const date = asString(o.date, `${path}.date`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`${path}.date`, 'expected YYYY-MM-DD');
+  return {
+    title,
+    difficulty: asOneOf(o.difficulty, ['Easy', 'Medium', 'Hard'] as const, `${path}.difficulty`),
+    tags,
+    source: asOneOf(o.source, ['daily'] as const, `${path}.source`),
+    date,
   };
 }
 

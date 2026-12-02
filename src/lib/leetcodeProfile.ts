@@ -184,13 +184,17 @@ export interface FetchCalendarOptions {
   maxBytes?: number;
 }
 
-/** One anonymous request. Never retries; every failure maps to a `ProfileError`. */
-export async function fetchUserCalendar(
-  username: string,
+export type GraphqlResult = { ok: true; json: unknown } | { ok: false; error: ProfileError };
+
+/**
+ * One anonymous GraphQL request to leetcode.com: no cookies, no tokens, no referrer, no redirects, a deadline and a
+ * response-size limit. Never retries; every failure maps to a `ProfileError`.
+ */
+export async function postGraphql(
+  query: string,
+  variables: Record<string, unknown>,
   options: FetchCalendarOptions = {},
-): Promise<FetchCalendarResult> {
-  const checked = validateUsername(username);
-  if (!checked.ok) return { ok: false, error: { kind: 'bad-response', message: checked.message } };
+): Promise<GraphqlResult> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
@@ -204,7 +208,7 @@ export async function fetchUserCalendar(
         redirect: 'error',
         referrerPolicy: 'no-referrer',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: PROFILE_QUERY, variables: { username: checked.username } }),
+        body: JSON.stringify({ query, variables }),
         signal: controller.signal,
       });
     } catch {
@@ -218,16 +222,25 @@ export async function fetchUserCalendar(
       if (error instanceof BodyTooLargeError) return { ok: false, error: profileError('too-large') };
       return { ok: false, error: profileError(controller.signal.aborted ? 'timeout' : 'network') };
     }
-    let json: unknown;
     try {
-      json = JSON.parse(text) as unknown;
+      return { ok: true, json: JSON.parse(text) as unknown };
     } catch {
       return { ok: false, error: profileError('bad-response') };
     }
-    return parseCalendarResponse(json);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** One anonymous request. Never retries; every failure maps to a `ProfileError`. */
+export async function fetchUserCalendar(
+  username: string,
+  options: FetchCalendarOptions = {},
+): Promise<FetchCalendarResult> {
+  const checked = validateUsername(username);
+  if (!checked.ok) return { ok: false, error: { kind: 'bad-response', message: checked.message } };
+  const result = await postGraphql(PROFILE_QUERY, { username: checked.username }, options);
+  return result.ok ? parseCalendarResponse(result.json) : result;
 }
 
 // ---------------------------------------------------------------------------------------------------

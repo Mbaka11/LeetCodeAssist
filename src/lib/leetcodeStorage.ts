@@ -6,10 +6,12 @@
 import type { StorageAreaLike, StorageChangedEventLike } from './storage';
 import { normalizeProfileCache, validateUsername, type ProfileCache } from './leetcodeProfile';
 import { appendEvent, normalizeEvents, type SubmissionEvent } from './leetcodeSubmissions';
+import { normalizeDailyCache, type DailyCache } from './leetcodeDaily';
 
 export const LEETCODE_PREFS_KEY = 'leetcodeAssist.leetcodePrefs.v1';
 export const SUBMISSION_EVENTS_KEY = 'leetcodeAssist.submissionEvents.v1';
 export const PROFILE_CACHE_KEY = 'leetcodeAssist.leetcodeProfile.v1';
+export const DAILY_CACHE_KEY = 'leetcodeAssist.leetcodeDaily.v1';
 
 export interface LeetCodePrefs {
   /** Passive "Accepted" detection; on by default. */
@@ -18,6 +20,8 @@ export interface LeetCodePrefs {
   showDetectionStatus?: boolean;
   /** Optional public LeetCode username for the streak card. */
   username?: string;
+  /** Show the LeetCode daily on Today (one anonymous request to leetcode.com a day); off by default. */
+  showDaily?: boolean;
 }
 
 export const DEFAULT_PREFS: LeetCodePrefs = { detectionEnabled: true };
@@ -28,7 +32,9 @@ export function normalizePrefs(raw: unknown): LeetCodePrefs {
   const username = typeof r.username === 'string' ? validateUsername(r.username) : null;
   return {
     detectionEnabled: r.detectionEnabled !== false,
-    ...(r.showDetectionStatus === true ? { showDetectionStatus: true } : {}),    ...(username?.ok ? { username: username.username } : {}),
+    ...(r.showDetectionStatus === true ? { showDetectionStatus: true } : {}),
+    ...(r.showDaily === true ? { showDaily: true } : {}),
+    ...(username?.ok ? { username: username.username } : {}),
   };
 }
 
@@ -49,13 +55,15 @@ function exclusive<T>(task: () => Promise<T>): Promise<T> {
 export interface LeetCodeStorage {
   readPrefs(): Promise<LeetCodePrefs>;
   /** `username: null` clears the username. */
-  updatePrefs(change: { detectionEnabled?: boolean; username?: string | null; showDetectionStatus?: boolean }): Promise<LeetCodePrefs>;
+  updatePrefs(change: { detectionEnabled?: boolean; username?: string | null; showDetectionStatus?: boolean; showDaily?: boolean }): Promise<LeetCodePrefs>;
   readEvents(): Promise<SubmissionEvent[]>;
   /** Atomically appends to the capped list. */
   appendEvent(event: SubmissionEvent): Promise<void>;
   clearEvents(): Promise<void>;
   readProfile(): Promise<ProfileCache | null>;
   writeProfile(cache: ProfileCache): Promise<void>;
+  readDaily(): Promise<DailyCache | null>;
+  writeDaily(cache: DailyCache): Promise<void>;
   /** Removes prefs, events and the profile cache (used by "Reset all data"). */
   clearAll(): Promise<void>;
 }
@@ -70,6 +78,7 @@ export function createLeetCodeStorage(area: StorageAreaLike): LeetCodeStorage {
         const next = normalizePrefs({
           detectionEnabled: change.detectionEnabled ?? current.detectionEnabled,
           showDetectionStatus: change.showDetectionStatus ?? current.showDetectionStatus,
+          showDaily: change.showDaily ?? current.showDaily,
           username: change.username === undefined ? current.username : change.username,
         });
         await area.set({ [LEETCODE_PREFS_KEY]: next });
@@ -84,11 +93,14 @@ export function createLeetCodeStorage(area: StorageAreaLike): LeetCodeStorage {
     clearEvents: () => exclusive(() => area.remove(SUBMISSION_EVENTS_KEY)),
     readProfile: async () => normalizeProfileCache(await read(PROFILE_CACHE_KEY)),
     writeProfile: (cache) => exclusive(() => area.set({ [PROFILE_CACHE_KEY]: cache })),
+    readDaily: async () => normalizeDailyCache(await read(DAILY_CACHE_KEY)),
+    writeDaily: (cache) => exclusive(() => area.set({ [DAILY_CACHE_KEY]: cache })),
     clearAll: () =>
       exclusive(async () => {
         await area.remove(LEETCODE_PREFS_KEY);
         await area.remove(SUBMISSION_EVENTS_KEY);
         await area.remove(PROFILE_CACHE_KEY);
+        await area.remove(DAILY_CACHE_KEY);
       }),
   };
 }
@@ -123,7 +135,13 @@ export function createWatchedValue<T>(
   };
 
   const start = (): void => {
-    const { area, changed } = getChrome();
+    let env: { area: StorageAreaLike; changed: StorageChangedEventLike };
+    try {
+      env = getChrome();
+    } catch {
+      return; // not an extension page (for example a unit test): the value stays at its fallback
+    }
+    const { area, changed } = env;
     const handler = (changes: Record<string, { newValue?: unknown }>, areaName: string): void => {
       const change = changes[key];
       if (areaName === 'local' && change) set(normalize(change.newValue));

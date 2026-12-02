@@ -1,4 +1,5 @@
 import type { Difficulty, Problem } from '../core/types';
+import { getExtraProblem } from './extraProblems';
 
 /**
  * The NeetCode 150 problem list: facts only (slug, title, difficulty, category, URL).
@@ -290,7 +291,13 @@ export const PROBLEMS_BY_SLUG: ReadonlyMap<string, Problem> = new Map(
   NEETCODE_150.map((problem) => [problem.slug, problem]),
 );
 
+/** A NeetCode 150 problem, else a problem the user added (`state.extraProblems`). Catalogs never include the latter. */
 export function getProblem(slug: string): Problem | undefined {
+  return PROBLEMS_BY_SLUG.get(slug) ?? getExtraProblem(slug);
+}
+
+/** Only the NeetCode 150 (the roadmap, program and bonus pool). */
+export function getCatalogProblem(slug: string): Problem | undefined {
   return PROBLEMS_BY_SLUG.get(slug);
 }
 

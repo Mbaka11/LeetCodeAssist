@@ -38,7 +38,7 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-const collections = ['notes', 'checked', 'problemStatus', 'favorites', 'savedRoadmapFilters', 'simulations', 'drillSessions'] as const;
+const collections = ['notes', 'checked', 'problemStatus', 'favorites', 'savedRoadmapFilters', 'simulations', 'drillSessions', 'extraProblems'] as const;
 
 export function stateRecords(state: AppState | undefined): Record<string, unknown> {
   if (!state) return {};

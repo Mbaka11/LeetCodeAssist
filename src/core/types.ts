@@ -162,6 +162,22 @@ export interface SavedRoadmapFilter {
   filters: RoadmapFilters;
 }
 
+/**
+ * A problem outside the NeetCode 150 that the user chose to practice (today: the LeetCode daily). Its own title,
+ * difficulty and LeetCode topic tags are stored, so every screen can show it like a catalog problem. It is never
+ * part of a roadmap catalog, the program queue or the bonus pool.
+ */
+export interface ExtraProblem {
+  title: string;
+  difficulty: Difficulty;
+  /** LeetCode's own topic tags, shown as labels only (never mapped to the 18 NeetCode categories). */
+  tags: string[];
+  /** Where it came from. */
+  source: 'daily';
+  /** LeetCode's date (UTC, YYYY-MM-DD) of the daily it was taken from. */
+  date: string;
+}
+
 export interface AppState {
   version: 1;
   settings: Settings;
@@ -184,4 +200,6 @@ export interface AppState {
    * Absent means the default `PROGRAM_QUEUE` order.
    */
   queue?: string[];
+  /** Problems outside the NeetCode 150 the user practiced, keyed by slug (see `ExtraProblem`). Absent means none. */
+  extraProblems?: Record<string, ExtraProblem>;
 }

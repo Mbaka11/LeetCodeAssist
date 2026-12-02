@@ -3,6 +3,13 @@
 All notable changes to LeetCode Assist. The stored data format (`version: 1`) is unchanged: all new
 fields are optional, so data saved by earlier versions keeps working.
 
+## 0.19.0
+
+### Added
+- **LeetCode daily.** Today has an optional *LeetCode daily* card: turn it on with one click and the extension reads today's problem of the day (name, difficulty, topic tags) from leetcode.com, anonymously, once a day. *Start the daily* gives it a timer and the usual Finish form, as optional extra practice: it never counts toward pace, the daily cap or the 100 program problems.
+- **Outside the NeetCode 150.** The daily is usually not in the list, so it is stored with its own title, difficulty and LeetCode topic tags (`state.extraProblems`) instead of a roadmap category. It shows in Logs, the Calendar and the side panel; it never enters the Roadmap, the queue or the bonus pool. A daily that is a NeetCode 150 problem just starts that problem.
+- **Light review.** Solved alone, a daily is finished. With a hint, the solution or when stuck, it comes back once as a rebuild 3 days later (and a Solo rebuild closes it).
+
 ## 0.18.0
 
 ### Added

@@ -13,12 +13,12 @@ import {
 import { addDays, compareDates, isValidDateString, localDateFromTimestamp, trainingDateFromTimestamp } from '../core/dates';
 import { materializePlan, planDay } from '../core/planner';
 import { isBonusProblem } from '../data/bonus';
-import { getProblem } from '../data/neetcode150';
+import { getCatalogProblem, getProblem } from '../data/neetcode150';
 import { postponeInQueue, programQueue } from '../core/queue';
 import { applyOutcome, backfillBenchmarkReviews, scheduleReview, simplifyBonusReviews } from '../core/reviews';
 import { MAX_HINTS, validateState } from '../core/state';
 import { pauseTimer, resumeTimer, startTimer } from '../core/timer';
-import type { Activity, AppState, Note, Outcome, ReviewType, Settings } from '../core/types';
+import type { Activity, AppState, Difficulty, Note, Outcome, ReviewType, Settings } from '../core/types';
 
 /** Persists the activities of today's plan (new problems, benchmarks, bonus) so timers can persist. */
 export function materializeToday(state: AppState, now: number): AppState {
@@ -266,6 +266,36 @@ export function startExtraPractice(
   });
   const withActivity = { ...materialized, activities: [...materialized.activities, activity] };
   return { state: startActivity(withActivity, activity.id, now), activityId: activity.id };
+}
+
+/** A LeetCode daily as read from LeetCode (`parseDailyResponse`). */
+export interface DailyInput {
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  tags: readonly string[];
+  /** LeetCode's date, UTC (YYYY-MM-DD). */
+  date: string;
+}
+
+/**
+ * Starts the LeetCode daily as optional extra practice. A daily that is already a NeetCode 150 problem simply
+ * starts that problem. Any other one is stored in `state.extraProblems` first (its title, difficulty and tags), so
+ * the timer, Finish form, Logs and Calendar can show it. It never changes the plan, pace or program counter; see
+ * `applyOutcome` for its light review.
+ */
+export function startDaily(state: AppState, daily: DailyInput, now: number): { state: AppState; activityId: string } {
+  let next = state;
+  if (!getCatalogProblem(daily.slug) && state.extraProblems?.[daily.slug] === undefined) {
+    next = validateState({
+      ...state,
+      extraProblems: {
+        ...state.extraProblems,
+        [daily.slug]: { title: daily.title, difficulty: daily.difficulty, tags: [...daily.tags], source: 'daily', date: daily.date },
+      },
+    });
+  }
+  return startExtraPractice(next, daily.slug, now);
 }
 
 export interface NoteFields {

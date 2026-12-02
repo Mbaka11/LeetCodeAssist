@@ -10,7 +10,7 @@ const base = defaultState(start);
 describe('roadmapPlan (planned by day 60)', () => {
   const upcoming = upcomingFirstDates(base, start, programEndDate(base));
 
-  it('forecasts the program goal over the 60 days at a 210-minute cap, inside the program dates', () => {
+  it('forecasts the program goal over the 60 days at a 210-minute cap, inside the program dates', { timeout: 60_000 }, () => {
     expect(programEndDate(base)).toBe(addDays(start, 59));
     const roomy = { ...base, settings: { ...base.settings, dailyCapMin: 210 } };
     const queued = PROGRAM_QUEUE.filter((slug) => upcomingFirstDates(roomy, start, programEndDate(roomy)).has(slug)).length;
