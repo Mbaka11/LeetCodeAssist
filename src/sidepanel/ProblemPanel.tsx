@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ActivityCard } from '../components/ActivityCard';
 import { ProblemActivities } from '../components/ProblemActivities';
 import { AttemptHistory } from '../components/AttemptHistory';
 import { Badge } from '../components/Badge';
@@ -14,15 +15,17 @@ import { planDay, type PlanItem } from '../core/planner';
 import { attemptHistory, isNotesLocked, nextReview } from '../core/problemSheet';
 import { programQueue, queuePosition } from '../core/queue';
 import { getProblemStatus } from '../core/state';
-import type { Activity, AppState } from '../core/types';
+import type { Activity, AppState, Difficulty } from '../core/types';
 import { isBonusProblem } from '../data/bonus';
-import { getProblem, problemUrl } from '../data/neetcode150';
+import { getCatalogProblem, getProblem, problemUrl } from '../data/neetcode150';
 import { BENCHMARKS } from '../data/program';
 import type { AppActions } from '../lib/actions';
 import { formatDate, formatMinutes } from '../lib/format';
 import { groupActivities } from '../lib/groupActivities';
+import { OUTCOME_LABELS } from '../lib/instructions';
 import { ACTIVITY_LABELS, STATUS_LABELS, STATUS_TONES, difficultyTone } from '../lib/instructions';
 import { acceptedPrompt, type SubmissionEvent } from '../lib/leetcodeSubmissions';
+import type { DailyChallenge } from '../lib/leetcodeDaily';
 import { PANEL_SHORTCUT_LIST, usePanelShortcuts } from '../lib/panelShortcuts';
 import { problemHref } from '../lib/route';
 import { panelMatches, selectedPanelActivity } from './focusActivity';
@@ -39,6 +42,8 @@ export interface ProblemPanelProps {
   openProblem: (slug: string) => void;
   /** Passively detected submission events (empty when detection is off or nothing was seen). */
   submissionEvents?: readonly SubmissionEvent[];
+  /** Today's LeetCode daily when the user turned it on (cached), so its problem page is recognized. */
+  daily?: DailyChallenge | null;
 }
 
 function DashboardLink({
@@ -173,6 +178,85 @@ function ExtraPractice({
   );
 }
 
+/**
+ * A problem outside the NeetCode 150 that the user practices: the LeetCode daily (today's, or one stored earlier in
+ * `state.extraProblems`). Deliberately small: the problem, its timer and Finish form (with detected Accepted). No hints,
+ * notes, metadata or history, since the app has nothing planned or curated for it.
+ */
+function ExtraProblemPanel({
+  state,
+  actions,
+  slug,
+  info,
+  daily,
+  now,
+  openDashboard,
+  submissionEvents,
+}: {
+  state: AppState;
+  actions: AppActions;
+  slug: string;
+  info: { title: string; difficulty: Difficulty; tags: readonly string[] };
+  daily: DailyChallenge | null;
+  now: number;
+  openDashboard: (hash: string) => void;
+  submissionEvents: readonly SubmissionEvent[];
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const today = trainingDateFromTimestamp(now);
+  const open = state.activities.find((a) => a.slug === slug && a.status === 'in_progress');
+  const doneToday = state.activities.find((a) => a.slug === slug && a.status === 'done' && a.completedAt === today);
+  const accepted = acceptedPrompt(submissionEvents, { slug, since: trainingDayStart(now) });
+  const isDaily = daily?.slug === slug;
+  const premium = isDaily && daily.paidOnly;
+  const start = (): void => {
+    setError(null);
+    (isDaily ? actions.startDaily(daily) : actions.startExtraPractice(slug))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  return (
+    <>
+      <Card className="panel-head">
+        <div className="panel-head-top">
+          <h1 className="panel-title">{info.title}</h1>
+          <LeetCodeLink href={problemUrl(slug)} />
+        </div>
+        <div className="row panel-badges">
+          <Badge tone={difficultyTone(info.difficulty)}>{info.difficulty}</Badge>
+          <Badge tone="neutral">{isDaily ? 'LeetCode daily' : 'Extra practice'}</Badge>
+        </div>
+        {info.tags.length > 0 ? <p className="muted small panel-meta">{info.tags.join(' · ')}</p> : null}
+      </Card>
+      <Card title="Today">
+        {open ? (
+          <ActivityCard activity={open} now={now} actions={actions} variant="bonus" inOptionalSection compact shortcuts
+            budgets={state.settings.budgets} accepted={accepted ?? undefined} autoOpenAccepted
+            openProblemSheet={(target) => openDashboard(problemHref(target))} />
+        ) : doneToday ? (
+          <p className="tone-good">
+            Done today{doneToday.outcome ? ` (${OUTCOME_LABELS[doneToday.outcome]})` : ''}.
+            {doneToday.outcome && doneToday.outcome !== 'solo' ? ' It comes back once as a rebuild in 3 days.' : ''}
+          </p>
+        ) : (
+          <div className="stack-tight">
+            <p className="muted">
+              Optional practice, outside your plan, pace and cap. Solved alone it is finished; otherwise it comes back
+              once, 3 days later.
+            </p>
+            <div className="row">
+              <Button variant="primary" disabled={premium} title={premium ? 'This problem needs LeetCode Premium.' : undefined}
+                onClick={start}>
+                {isDaily ? 'Start the daily' : 'Start as extra practice'}
+              </Button>
+            </div>
+          </div>
+        )}
+        {error ? <p className="error">{error}</p> : null}
+      </Card>
+    </>
+  );
+}
+
 const OPTIONAL_BONUS_TAG = 'Optional bonus';
 
 const isOpenItem = (item: PlanItem): boolean =>
@@ -299,6 +383,7 @@ export function ProblemPanel({
   openDashboard,
   openProblem,
   submissionEvents = [],
+  daily = null,
 }: ProblemPanelProps) {
   const today = trainingDateFromTimestamp(now);
   const plan = useMemo(() => planDay(state, today), [state, today]);
@@ -357,6 +442,18 @@ export function ProblemPanel({
         <Card title="Today's checklist">
           <TodayChecklist state={state} now={now} openDashboard={openDashboard} openProblem={openProblem} />
         </Card>
+      </div>
+    );
+  }
+
+  // Outside the NeetCode 150: the LeetCode daily (cached today's one, or any stored in `extraProblems`).
+  const extra = !getCatalogProblem(slug) ? (state.extraProblems?.[slug] ?? (daily?.slug === slug ? daily : undefined)) : undefined;
+  if (extra) {
+    return (
+      <div className="stack" key={slug}>
+        {focusToggle}
+        <ExtraProblemPanel state={state} actions={actions} slug={slug} info={extra} daily={daily} now={now}
+          openDashboard={openDashboard} submissionEvents={submissionEvents} />
       </div>
     );
   }

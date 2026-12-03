@@ -402,6 +402,11 @@ key, versioned), JSON export/import from Settings.
    - **Shortcuts** (only while the panel document has focus and the target is not a text field): Alt+T start/pause/resume
      the selected activity, Alt+R open Finish, Alt+1..4 choose the outcome, Alt+Enter save a valid form, Alt+? toggles the
      visible list. They call the same handlers as the buttons; Alt+Shift+L stays the browser command.
+   - A problem outside the NeetCode 150 that is today's cached LeetCode daily (`daily` prop, from the daily cache) or is
+     stored in `state.extraProblems` gets a minimal panel (`ExtraProblemPanel`): title with the LeetCode link, difficulty,
+     *LeetCode daily* / *Extra practice* badge, topic tags, then *Today*: *Start the daily* (or *Start as extra practice*),
+     the timer and Finish form with detected Accepted, or a done note. No hints, notes, metadata or attempt history. Any
+     other unknown problem still shows *Not in the NeetCode 150*.
    - A one-line toolbar on top: the training day and core progress (problem pages only), **Focus mode**,
      **Dashboard ↗** and the **Shortcuts** disclosure (it opens full width under the toolbar).
    - Problem page header: title with the LeetCode link, difficulty, status and category, then one meta line

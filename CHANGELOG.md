@@ -3,6 +3,11 @@
 All notable changes to LeetCode Assist. The stored data format (`version: 1`) is unchanged: all new
 fields are optional, so data saved by earlier versions keeps working.
 
+## 0.19.1
+
+### Fixed
+- **The side panel now recognizes the LeetCode daily.** On the daily's problem page it used to say "Not in the NeetCode 150". It now shows a small panel: the title, difficulty and LeetCode topic tags, then *Start the daily*, and once started the timer and Finish form (a detected Accepted still opens Finish). No hints, notes, metadata or history. Any problem you started from the daily is recognized the same way later, and the panel asks for the cached daily when the daily is turned on.
+
 ## 0.19.0
 
 ### Added

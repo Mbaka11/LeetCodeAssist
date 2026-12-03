@@ -9,6 +9,8 @@ import { BONUS_POOL } from '../data/bonus';
 import { PROGRAM_QUEUE } from '../data/program';
 import { startExtraPractice } from '../lib/commands';
 import type { AppActions } from '../lib/actions';
+import { startDaily } from '../lib/commands';
+import type { DailyChallenge } from '../lib/leetcodeDaily';
 import { ProblemPanel } from './ProblemPanel';
 
 const actions = new Proxy({}, { get: () => () => Promise.resolve() }) as AppActions;
@@ -180,5 +182,27 @@ describe('ProblemPanel (render smoke test)', () => {
     expect(finished).toContain('Done: ');
     expect(html).toContain(`1/${plan.items.length}`);
     expect(html).toContain('role="progressbar"');
+  });
+
+  it('recognizes the LeetCode daily outside the NeetCode 150 and shows a minimal panel (no hints, notes or history)', () => {
+    const daily: DailyChallenge = { date: '2026-12-02', slug: 'smallest-string-with-swaps', title: 'Smallest String With Swaps',
+      difficulty: 'Medium', tags: ['Union-Find', 'Sorting'], paidOnly: false };
+    const html = renderToStaticMarkup(
+      <ProblemPanel state={base} actions={actions} slug={daily.slug} now={now} openDashboard={noop} openProblem={noop} daily={daily} />,
+    );
+    expect(html).not.toContain('Not in the NeetCode 150');
+    expect(html).toContain('Smallest String With Swaps');
+    expect(html).toContain('LeetCode daily');
+    expect(html).toContain('Union-Find · Sorting');
+    expect(html).toContain('Start the daily');
+    for (const absent of ['Hints', 'Notes', 'Attempt history', 'Explore metadata']) expect(html).not.toContain(absent);
+    // Without the cached daily and without a stored problem it is still an unknown problem.
+    expect(render(base, daily.slug)).toContain('Not in the NeetCode 150');
+    // Once started, the timer controls appear; the stored problem is recognized even without the cache.
+    const started = startDaily(base, daily, now).state;
+    const running = render(started, daily.slug);
+    expect(running).toContain('>Finish</button>');
+    expect(running).toContain('Extra practice');
+    expect(running).not.toContain('Not in the NeetCode 150');
   });
 });

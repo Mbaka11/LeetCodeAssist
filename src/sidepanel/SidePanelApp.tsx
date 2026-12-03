@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { LeetCodeDetectionLine, LeetCodeDetectionStatus } from '../components/LeetCodeDetectionStatus';
@@ -6,7 +6,7 @@ import { problemSlugFromUrl } from '../lib/leetcodeUrl';
 import { openDashboard } from '../lib/openDashboard';
 import { openProblemInBrowser } from '../lib/sidePanel';
 import { useAppState } from '../lib/useAppState';
-import { useLeetCodePrefs, useSubmissionEvents } from '../lib/useLeetCodeData';
+import { requestDailyRefresh, useDailyCache, useLeetCodePrefs, useSubmissionEvents } from '../lib/useLeetCodeData';
 import { useNow } from '../lib/useNow';
 import { planDay } from '../core/planner';
 import { trainingDateFromTimestamp } from '../core/dates';
@@ -20,6 +20,11 @@ export function SidePanelApp() {
   const slug = problemSlugFromUrl(url);
   const prefs = useLeetCodePrefs();
   const detectedEvents = useSubmissionEvents();
+  const daily = useDailyCache()?.daily ?? null;
+  // The background worker only requests the daily when the user turned it on, and at most when today's is not cached.
+  useEffect(() => {
+    if (prefs.showDaily) requestDailyRefresh(false).catch(() => undefined);
+  }, [prefs.showDaily]);
   const anyRunning = snapshot.status === 'ready' && snapshot.state.activities.some((a) => a.timer.running);
   const activityStarted = snapshot.status === 'ready'
     ? snapshot.state.activities.some((a) => a.slug === slug && a.status === 'in_progress')
@@ -69,6 +74,7 @@ export function SidePanelApp() {
       now={now}
       openDashboard={open}
       openProblem={openProblem}
+      daily={daily}
       {...(prefs.detectionEnabled ? { submissionEvents: detectedEvents } : {})}
     />,
   );
