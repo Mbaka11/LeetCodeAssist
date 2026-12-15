@@ -655,6 +655,16 @@ textarea.mono {
   background: var(--surface-2);
 }
 
+.mistake-tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.mistake-tag-options .choice {
+  white-space: nowrap;
+}
+
 .notes-form {
   display: flex;
   flex-direction: column;
@@ -1349,6 +1359,10 @@ textarea.mono {
   flex: 1;
   min-width: 0;
 }
+
+.log-mistake-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.log-mistake-tags .badge { font-size: 0.75rem; }
+.log-journal-summary { grid-column: span 2; }
 
 .log-filter-actions {
   display: flex;
@@ -2605,4 +2619,83 @@ label > select,
 .daily-tags {
   margin: 0;
   font-size: 0.85rem;
+}
+/* Readiness: evidence panels intentionally avoid a single predictive score. */
+.readiness-page {
+  max-width: 1040px;
+}
+
+.readiness-intro,
+.readiness-note {
+  max-width: 78ch;
+}
+
+.readiness-stats {
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+
+.readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+}
+
+.readiness-ladder,
+.readiness-compare,
+.readiness-retention {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 12px;
+}
+
+.readiness-ladder > div,
+.readiness-compare > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: 8px;
+}
+
+.readiness-ladder span,
+.readiness-compare span {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.readiness-ladder small,
+.readiness-compare small {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.readiness-table th,
+.readiness-table td {
+  white-space: nowrap;
+}
+
+.readiness-table th:first-child {
+  white-space: normal;
+}
+
+.readiness-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.readiness-list li + li {
+  margin-top: 12px;
+}
+
+.readiness-limits li + li {
+  margin-top: 6px;
+}
+
+@media (max-width: 600px) {
+  .readiness-table th,
+  .readiness-table td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
 }

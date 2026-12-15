@@ -4,7 +4,8 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { addDays, isValidDateString, trainingDateFromTimestamp } from '../core/dates';
-import type { AppState } from '../core/types';
+import { MISTAKE_TAG_LABELS, MISTAKE_TAGS, type AppState } from '../core/types';
+import { reportMistakeTags } from '../core/mistakes';
 import { weeklySummary } from '../core/weekly';
 import { getProblem } from '../data/neetcode150';
 import { formatMs } from '../lib/format';
@@ -22,6 +23,11 @@ export function WeeklyView({ state }: { state: AppState }) {
   const { current, previous } = summary;
   const select = (date: string | null): void => { setChosenEnd(date); setShowAll(false); };
   const fragile = showAll ? summary.fragile : summary.fragile.slice(0, 10);
+  const gain = summary.categories.filter(c => c.independentReviewProblems > c.previousIndependentReviewProblems)
+    .sort((a, b) => (b.independentReviewProblems - b.previousIndependentReviewProblems) - (a.independentReviewProblems - a.previousIndependentReviewProblems))[0];
+  const focus = summary.fragile[0];
+  const mistakes = reportMistakeTags(state, current);
+  const common = MISTAKE_TAGS.filter(tag => mistakes[tag] > 0).sort((a, b) => mistakes[b] - mistakes[a])[0];
   const kpis = [
     { label: 'Distinct problems', now: current.distinct, before: previous.distinct, text: String(current.distinct) },
     { label: 'First worked', now: current.firstWorked, before: previous.firstWorked, text: String(current.firstWorked) },
@@ -57,6 +63,16 @@ export function WeeklyView({ state }: { state: AppState }) {
       </div>
       <p className="muted">Read-only insights from your app history. No program, review date or budget is changed.
         Small samples and different problem difficulties limit comparisons.</p>
+    </Card>
+    <Card title="Focus for the next seven days">
+      <div className="stack-tight">
+        {gain && <p><strong>{gain.category}:</strong> you reviewed {gain.independentReviewProblems} distinct problems independently, up from {gain.previousIndependentReviewProblems} the week before.</p>}
+        {focus ? <p>Try <a href={problemHref(focus.slug)}>{getProblem(focus.slug)?.title ?? focus.slug}</a> without notes on its next review. {focus.reason}. Explain the approach and one edge case before coding.</p>
+          : current.attempts ? <p>Test whether you can recognize a pattern without the category label. Try a <a href="#/practice">timed mock interview</a>.</p>
+          : <p>Start with <a href="#/today">one planned activity</a> and record the outcome to get a more specific recommendation.</p>}
+        {common && <p>Most frequent <a href="#/logs">mistake tag</a>: <strong>{MISTAKE_TAG_LABELS[common]}</strong> · {mistakes[common]} this week.</p>}
+        <a href="#/readiness">Compare performance by category</a>
+      </div>
     </Card>
     <div className="wk-grid-2">
       <Card title="Minutes per day"><DailyMinutesChart days={summary.days} /></Card>

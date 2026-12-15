@@ -6,8 +6,10 @@ import { MoveForm } from '../components/MoveForm';
 import { ProgressBar } from '../components/ProgressBar';
 import { Stat } from '../components/Stat';
 import {
+  calendarBlock,
   calendarDays,
   programProgress,
+  type CalendarAppointment,
   type CalendarDay,
   type CalendarEntry,
   type EntryState,
@@ -97,6 +99,7 @@ function cellSummary(day: CalendarDay, projection: DayProjection | undefined): {
     };
   }
   const details = [`planned ${day.plannedCount}`, `done ${day.doneCount}`];
+  if (day.appointments.length > 0) details.push(`${day.appointments.length} interview appointment`);
   if (day.carriedCount > 0) details.push(`carried ${day.carriedCount}`);
   if (day.extraCount > 0) details.push(`${day.extraCount} optional extra`);
   return {
@@ -143,7 +146,8 @@ function DayCell({
         {day.kind === 'today' ? <Badge tone="new">Today</Badge> : null}
         {day.isConsolidation ? <Badge tone="resolve">Consolidation</Badge> : null}
         {day.isBenchmark ? <Badge tone="benchmark">Benchmark</Badge> : null}
-        {day.overflow ? <Badge>After day 60</Badge> : null}
+        {day.overflow ? <Badge>Post-program</Badge> : null}
+        {day.appointments.length > 0 ? <Badge tone="warn">Interview</Badge> : null}
       </span>
       <span className="cal-counts" title={summary.title}>
         <strong>{summary.counts}</strong>
@@ -204,12 +208,14 @@ export function DayPopoverContent({
   totalMinutes,
   projected,
   carriedOverCount = 0,
+  appointments = day.appointments,
 }: {
   day: CalendarDay;
   rows: readonly PopoverRow[];
   totalMinutes: number;
   projected: boolean;
   carriedOverCount?: number;
+  appointments?: readonly CalendarAppointment[];
 }) {
   return (
     <>
@@ -222,9 +228,9 @@ export function DayPopoverContent({
       {projected ? (
         <p className="muted">Assumes you do each day&apos;s plan as scheduled and nothing else changes.</p>
       ) : null}
-      {rows.length === 0 ? (
+      {rows.length === 0 && appointments.length === 0 ? (
         <p className="muted">Nothing planned.</p>
-      ) : (
+      ) : rows.length > 0 ? (
         <ul className="cal-popover-list">
           {rows.map((row) => (
             <li key={row.key}>
@@ -240,7 +246,18 @@ export function DayPopoverContent({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
+      {appointments.length > 0 ? (
+        <ul className="cal-popover-list" aria-label="Appointments">
+          {appointments.map((appointment) => (
+            <li key={appointment.id}>
+              <Badge tone="warn">Interview</Badge>
+              <span className="cal-popover-problem">{appointment.title}</span>
+              <a href={appointment.href}>Open Practice</a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p>
         Total <strong>~{formatMinutes(totalMinutes)}</strong>
         {carriedOverCount > 0 ? ` · ${carriedOverCount} more carried over` : ''}
@@ -299,6 +316,7 @@ function DayPopoverBody({ day, state, today, projected: given }: { day: Calendar
         <DayPopoverContent
           day={day}
           projected
+          appointments={day.appointments}
           rows={projection.items.map((item, i) => ({
             key: `${item.type}:${item.slug}:${i}`,
             type: item.type,
@@ -312,6 +330,7 @@ function DayPopoverBody({ day, state, today, projected: given }: { day: Calendar
         <DayPopoverContent
           day={day}
           projected={false}
+          appointments={day.appointments}
           rows={entryRows(day)}
           totalMinutes={day.plannedMinutes}
         />
@@ -372,8 +391,12 @@ function DayCellWithPopover({
   );
 }
 
-function ProgramProgressCard({ state, today }: { state: AppState; today: string }) {
+function ProgramProgressCard({ state, today, days }: { state: AppState; today: string; days: readonly CalendarDay[] }) {
   const progress = programProgress(state, today);
+  const todayDay = days.find((day) => day.kind === 'today')?.dayIndex ?? progress.daysElapsed;
+  const block = calendarBlock(Math.max(61, todayDay));
+  const blockDays = days.filter((day) => day.dayIndex >= block.start && day.dayIndex <= block.end);
+  const elapsedBlockDays = blockDays.filter((day) => day.kind !== 'future').length;
   return (
     <div className="stats program-progress">
       <div className="stack-tight">
@@ -399,6 +422,10 @@ function ProgramProgressCard({ state, today }: { state: AppState; today: string 
           max={progress.totalDays}
           done={progress.daysElapsed >= progress.totalDays}
         />
+      </div>
+      <div className="stack-tight">
+        <Stat label="Current block" value={`${elapsedBlockDays}/${block.end - block.start + 1} days`} title={`Days ${block.start}–${block.end}`} />
+        <ProgressBar value={elapsedBlockDays} max={block.end - block.start + 1} done={elapsedBlockDays >= block.end - block.start + 1} />
       </div>
     </div>
   );
@@ -524,6 +551,18 @@ function DayDetail({
           </table>
         </div>
       )}
+      {day.appointments.length > 0 ? (
+        <section className="stack-tight" aria-label="Appointments">
+          <h3>Appointments</h3>
+          <ul>
+            {day.appointments.map((appointment) => (
+              <li key={appointment.id}>
+                <strong>{appointment.title}</strong> · <a href={appointment.href}>Open Practice</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {moving ? (
         <MoveForm
           key={moving.id}
@@ -538,11 +577,18 @@ function DayDetail({
   );
 }
 
-/** The 60-day grid is shown in two halves; days after the program (overflow) join the second one. */
-const CALENDAR_SECTIONS = [
-  { title: 'Days 1–30', from: -Infinity, to: 30 },
-  { title: 'Days 31–60', from: 31, to: Infinity },
-] as const;
+/** The original program remains in two sections; later dates are complete rolling 30-day blocks. */
+function calendarSections(lastDay: number): { title: string; from: number; to: number }[] {
+  const sections = [
+    { title: 'Days 1–30', from: 1, to: 30 },
+    { title: 'Days 31–60', from: 31, to: 60 },
+  ];
+  for (let from = 61; from <= lastDay; from += 30) {
+    const block = calendarBlock(from);
+    sections.push({ title: `Days ${block.start}–${block.end}`, from: block.start, to: block.end });
+  }
+  return sections;
+}
 
 export function CalendarView({ state, actions }: { state: AppState; actions: AppActions }) {
   const now = useNow(60_000);
@@ -598,7 +644,7 @@ export function CalendarView({ state, actions }: { state: AppState; actions: App
               title={`${formatMs(logged.allTimeMs)} logged in total`}
             />
           </div>
-          <ProgramProgressCard state={state} today={today} />
+          <ProgramProgressCard state={state} today={today} days={days} />
           <div className="cal-fine">
             <details className="cal-details">
               <summary>How these are counted</summary>
@@ -629,7 +675,7 @@ export function CalendarView({ state, actions }: { state: AppState; actions: App
       </div>
 
       <div className="calendar-months" ref={gridRef}>
-        {CALENDAR_SECTIONS.map(({ title, from, to }) => {
+        {calendarSections(days[days.length - 1]!.dayIndex).map(({ title, from, to }) => {
           const section = days.filter((d) => d.dayIndex >= from && d.dayIndex <= to);
           if (section.length === 0) return null;
           return (

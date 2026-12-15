@@ -1,5 +1,7 @@
 import { getProblem } from '../data/neetcode150';
 import { createTimer, elapsedMs } from './timer';
+export { MISTAKE_TAGS, MISTAKE_TAG_LABELS } from './types';
+
 import type {
   Activity,
   ActivityType,
@@ -116,10 +118,11 @@ export function uniqueActivityId(
 
 export function createActivity(
   existing: readonly Activity[],
-  params: { type: ActivityType; slug: string; dueDate: string; createdAt: string; extra?: boolean },
+  params: { type: ActivityType; slug: string; dueDate: string; createdAt: string; extra?: boolean; daily?: boolean },
 ): Activity {
   return {
-    ...(params.extra ? { extra: true } : {}),
+    ...(params.extra || params.daily ? { extra: true } : {}),
+    ...(params.daily ? { daily: true } : {}),
     id: uniqueActivityId(existing, params.type, params.slug, params.dueDate),
     slug: params.slug,
     type: params.type,

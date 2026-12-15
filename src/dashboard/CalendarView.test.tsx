@@ -16,9 +16,9 @@ const actions = new Proxy({}, { get: () => () => Promise.resolve() }) as AppActi
 const today = localDateFromTimestamp(Date.now());
 
 describe('CalendarView (render smoke test)', () => {
-  it('shows 60 days with markers, today, the start date picker and separate streak, plan done and time logged stats', () => {
+  it('shows the 60-day program plus the first post-program block with markers and stats', () => {
     const html = renderToStaticMarkup(<CalendarView state={defaultState(today)} actions={actions} />);
-    expect(html.match(/class="cal-day/g)).toHaveLength(60);
+    expect(html.match(/class="cal-day/g)).toHaveLength(90);
     expect(html).toContain('cal-today');
     expect(html).toContain('Consolidation');
     expect(html).toContain('Benchmark');
@@ -36,16 +36,21 @@ describe('CalendarView (render smoke test)', () => {
     expect(html).toContain(`0/${programGoal()}`);
     expect(html).toContain('Days elapsed');
     expect(html).toContain('1/60');
-    expect(html.match(/<span class="cal-bar[ "]/g)).toHaveLength(60);
+    expect(html).toContain('Current block');
+    expect(html).toContain('0/30 days');
+    expect(html).toContain('Days 61–90');
+    expect(html).toContain('Post-program');
+    expect(html).not.toContain('After day 60');
+    expect(html.match(/<span class="cal-bar[ "]/g)).toHaveLength(90);
     // Each day sits in a cell with an always-mounted, hidden popover that its button points to; the
     // popover content is only rendered on hover or focus.
-    expect(html.match(/class="cal-cell"/g)).toHaveLength(60);
-    expect(html.match(/aria-describedby="/g)).toHaveLength(60);
-    expect(html.match(/class="cal-popover" hidden=""/g)).toHaveLength(60);
+    expect(html.match(/class="cal-cell"/g)).toHaveLength(90);
+    expect(html.match(/aria-describedby="/g)).toHaveLength(90);
+    expect(html.match(/class="cal-popover" hidden=""/g)).toHaveLength(90);
     expect(html).not.toContain('role="tooltip"');
     expect(html).not.toContain('cal-popover-list');
     expect(html).not.toContain('Assumes you do each day');
-    expect(html).not.toContain(' title="Day');
+    expect(html).not.toContain(' title="Day ');
     // Day detail of today lists the benchmark pair.
     expect(html).toContain('Day 1 ·');
     expect(html).toContain('Contains Duplicate');
@@ -111,6 +116,23 @@ describe('CalendarView compact summary (render smoke test)', () => {
     const html = renderToStaticMarkup(<CalendarView state={state} actions={actions} />);
     expect(html).toContain('badge-warn">Bonus</span>');
     expect(html).toContain('>Optional</span>');
+  });
+});
+
+describe('CalendarView interview appointments', () => {
+  it('renders weekly post-program appointments as links to Practice and respects the prep date', () => {
+    const state = {
+      ...defaultState(today),
+      interviewPrep: { companyId: 'google' as const, date: addDays(today, 70), createdAt: 1 },
+    };
+    const html = renderToStaticMarkup(<CalendarView state={state} actions={actions} />);
+    expect(html).toContain('Days 61–90');
+    const appointmentDay = calendarDays(state, today).find((day) => day.appointments.length > 0)!;
+    const appointmentHtml = renderToStaticMarkup(
+      <DayPopoverContent day={appointmentDay} rows={[]} totalMinutes={0} projected appointments={appointmentDay.appointments} />,
+    );
+    expect(appointmentHtml).toContain('href="#/practice"');
+    expect(appointmentHtml).toContain('Google interview simulation');
   });
 });
 

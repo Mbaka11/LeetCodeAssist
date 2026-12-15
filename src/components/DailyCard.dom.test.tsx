@@ -45,7 +45,7 @@ describe('DailyCard', () => {
     expect(screen.getByRole('link', { name: 'Smallest String With Swaps' }).getAttribute('href')).toBe('https://leetcode.com/problems/smallest-string-with-swaps/');
     expect(screen.getByText('Medium')).toBeTruthy();
     expect(screen.getByText('Union-Find · Sorting')).toBeTruthy();
-    expect(screen.getByText(/Optional: not part of your plan/)).toBeTruthy();
+    expect(screen.getByText(/Optional: not part of Today's activities/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start the daily' }));
     expect(startDailyMock).toHaveBeenCalledWith(daily);
   });

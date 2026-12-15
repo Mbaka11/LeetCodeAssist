@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { suggestedOutcome } from '../core/activities';
-import type { Outcome } from '../core/types';
+import { MISTAKE_TAGS, MISTAKE_TAG_LABELS } from '../core/types';
+import type { MistakeTag, Outcome } from '../core/types';
 import { OUTCOME_DESCRIPTIONS, OUTCOME_LABELS } from '../lib/instructions';
 import { usePanelShortcuts, type PanelShortcut } from '../lib/panelShortcuts';
 import { Button } from './Button';
@@ -37,17 +38,19 @@ export function OutcomeForm({
   /** Side panel, selected activity: Alt+1..4 choose the outcome and Alt+Enter saves a valid form. */
   shortcuts?: boolean;
   /** `totalMs` is only set when edited; `completedDate` is the displayed automatic training date. */
-  onSubmit: (outcome: Outcome, totalMs: number | undefined, completedDate: string) => void;
+  onSubmit: (outcome: Outcome, totalMs: number | undefined, completedDate: string, mistakeTags?: MistakeTag[]) => void;
   onCancel: () => void;
 }) {
   const [outcome, setOutcome] = useState<Outcome | null>(suggestedOutcome(hintsUsed) ?? initialOutcome ?? null);
   const [minutes, setMinutes] = useState(String(initialMinutes));
+  const [mistakeTags, setMistakeTags] = useState<MistakeTag[]>([]);
   const [edited, setEdited] = useState(false);
   const parsed = Number(minutes);
   const minutesValid = minutes.trim() !== '' && Number.isFinite(parsed) && parsed >= 0;
   const save = (): boolean => {
     if (!outcome || !minutesValid || submitting) return false;
-    onSubmit(outcome, edited ? Math.round(parsed * 60_000) : undefined, today);
+    if (mistakeTags.length > 0) onSubmit(outcome, edited ? Math.round(parsed * 60_000) : undefined, today, mistakeTags);
+    else onSubmit(outcome, edited ? Math.round(parsed * 60_000) : undefined, today);
     return true;
   };
 
@@ -98,6 +101,23 @@ export function OutcomeForm({
             {detectedNote}
           </p>
         ) : null}
+      </fieldset>
+      <fieldset className="mistake-tags-fieldset" disabled={submitting}>
+        <legend>What tripped you up? <span className="muted">optional</span></legend>
+        <div className="mistake-tag-options">
+          {MISTAKE_TAGS.map((tag) => (
+            <label key={tag} className="choice">
+              <input
+                type="checkbox"
+                checked={mistakeTags.includes(tag)}
+                onChange={() => setMistakeTags((current) => current.includes(tag)
+                  ? current.filter((value) => value !== tag)
+                  : [...current, tag])}
+              />
+              {MISTAKE_TAG_LABELS[tag]}
+            </label>
+          ))}
+        </div>
       </fieldset>
       <p className="muted" role="note">Recorded for training day <strong>{today}</strong>. The day changes at 04:00 local time; the date is assigned automatically when you save.</p>
       <label className="field inline">

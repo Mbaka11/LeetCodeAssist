@@ -284,6 +284,16 @@ describe('revealHint', () => {
     expect(findActivity(next, id)).toMatchObject({ status: 'done', hintsUsed: 2, outcome: 'hint' });
   });
 
+  it('persists optional mistake tags through completion', () => {
+    const { state, newIds, now } = dayOne();
+    const id = newIds[0]!;
+    const started = commands.startActivity(state, id, now);
+    const completed = commands.completeActivity(started, id, {
+      outcome: 'stuck', mistakeTags: ['pattern', 'edge-case'],
+    }, now + 60_000);
+    expect(findActivity(completed, id)?.mistakeTags).toEqual(['pattern', 'edge-case']);
+  });
+
   it('rejects invalid levels and finished or unknown activities', () => {
     const { state, newIds, now } = dayOne();
     const id = newIds[0]!;

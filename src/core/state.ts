@@ -6,6 +6,7 @@ import { isConsolidationDay } from '../data/program';
 import { BUDGETED_TYPES, DIFFICULTIES } from './activities';
 import { catalogProblems, type CatalogId } from './catalog';
 import { addDays, dayIndex, isValidDateString } from './dates';
+import { MISTAKE_TAGS } from './types';
 import type {
   ExtraProblem,
   Activity,
@@ -258,12 +259,22 @@ function validateActivity(value: unknown, index: number): Activity {
     if (typeof o.extra !== 'boolean') fail(`${path}.extra`, 'expected a boolean');
     activity.extra = o.extra;
   }
+  if (o.daily !== undefined) {
+    if (typeof o.daily !== 'boolean') fail(`${path}.daily`, 'expected a boolean');
+    activity.daily = o.daily;
+  }
   if (o.hintsUsed !== undefined) {
     const hints = asNonNegative(o.hintsUsed, `${path}.hintsUsed`);
     if (!Number.isInteger(hints) || hints > MAX_HINTS) {
       fail(`${path}.hintsUsed`, `expected an integer from 0 to ${MAX_HINTS}`);
     }
     activity.hintsUsed = hints;
+  }
+  if (o.mistakeTags !== undefined) {
+    if (!Array.isArray(o.mistakeTags)) fail(`${path}.mistakeTags`, 'expected an array');
+    const tags = o.mistakeTags.map((tag, i) => asOneOf(tag, MISTAKE_TAGS, `${path}.mistakeTags[${i}]`));
+    if (new Set(tags).size !== tags.length) fail(`${path}.mistakeTags`, 'duplicate tag');
+    activity.mistakeTags = tags;
   }
   if (o.postponed !== undefined) {
     if (typeof o.postponed !== 'boolean') fail(`${path}.postponed`, 'expected a boolean');

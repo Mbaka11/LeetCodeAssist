@@ -49,6 +49,15 @@ describe('app actions on a chrome.storage mock', () => {
     expect(mock.data[STORAGE_KEY]).toBeDefined();
   });
 
+  it('persists optional mistake tags through the app action', async () => {
+    const { actions, state } = await setup();
+    await actions.materializeToday();
+    const firstNew = (await state()).activities.find((a) => a.type === 'new')!;
+    await actions.startActivity(firstNew.id);
+    await actions.completeActivity(firstNew.id, 'stuck', undefined, undefined, ['pattern', 'debugging']);
+    expect((await state()).activities.find((a) => a.id === firstNew.id)?.mistakeTags).toEqual(['pattern', 'debugging']);
+  });
+
   it('materializes lazily when starting an activity that is not persisted yet', async () => {
     const { actions, state } = await setup();
     const planned = planDay(await state(), START).items.find((i) => i.activity.type === 'new')!;

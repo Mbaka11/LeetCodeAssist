@@ -1,10 +1,12 @@
 import { BONUS_POOL } from '../data/bonus';
+import { isPremiumProblem } from '../data/premium';
 import { getProblem } from '../data/neetcode150';
 import {
   BENCHMARKS,
   type Benchmark,
   MAX_NEW_PROBLEMS_PER_DAY,
   NEW_PROBLEMS_PER_DAY,
+  PROGRAM_LENGTH_DAYS,
   expectedNewDone,
   isConsolidationDay,
 } from '../data/program';
@@ -17,9 +19,27 @@ import {
 } from './activities';
 import { BONUS_SLOTS, openBonusOffers, selectBonusSlugs, type BonusHold } from './bonus';
 import { compareDates, dateFromDayIndex, dayIndex, diffDays } from './dates';
+import {
+  dueLongReviews,
+  isPromotedBonusActivity,
+  promotedBonusId,
+  promotedBonusSlugs,
+  retentionReviewId,
+} from './training';
 import { programQueue } from './queue';
 import { CONSOLIDATION_TARGET_MIN, getProblemStatus } from './state';
 import type { Activity, AppState, Settings } from './types';
+
+export {
+  LONG_REVIEW_OFFSETS,
+  activeBonusOfferSlugs,
+  dueLongReviews,
+  isLongReview,
+  isPromotedBonusActivity,
+  promotedBonusId,
+  promotedBonusSlugs,
+  retentionReviewId,
+} from './training';
 
 /** Minimum age (days since the `new` was completed) for consolidation-day blind practice. */
 const EXTRA_PRACTICE_MIN_AGE_DAYS = 3;
@@ -168,14 +188,21 @@ function existingBenchmark(state: AppState, slug: string): Activity | undefined 
  * The plan is stable while the user works through it: completing items does not change it.
  */
 export function planDay(
-  state: AppState,
+  fullState: AppState,
   date: string,
-  settings: Settings = state.settings,
+  settings: Settings = fullState.settings,
   options: PlanOptions = {},
 ): DayPlan {
+  // The optional LeetCode daily lives in its own card: its attempts never reach the plan, pace or cap.
+  const state = fullState.activities.some((a) => a.daily)
+    ? { ...fullState, activities: fullState.activities.filter((a) => !a.daily) }
+    : fullState;
   const queue = options.queue ?? programQueue(state);
   const benchmarks = options.benchmarks ?? BENCHMARKS;
-  const bonusPool = options.bonusPool ?? BONUS_POOL;
+  const requestedBonusPool = options.bonusPool ?? BONUS_POOL;
+  const benchmarkSlugs = new Set(benchmarks.flatMap((item) => [item.easy, item.medium]));
+  const bonusPool = requestedBonusPool.filter((slug) => !isPremiumProblem(slug) && !benchmarkSlugs.has(slug));
+  const poolSlugs = new Set(bonusPool);
   const index = dayIndex(settings.startDate, date);
   const consolidation = isConsolidationDay(index);
   const benchmark = benchmarks.find((b) => b.day === index);
@@ -190,6 +217,10 @@ export function planDay(
       .filter((a) => a.type === 'new' && a.status === 'done' && inQueue.has(a.slug))
       .map((a) => a.slug),
   );
+  const afterProgram = index > PROGRAM_LENGTH_DAYS;
+  const originalQueueComplete = queue.every((slug) => doneNew.has(slug));
+  const promotedOrder = afterProgram && originalQueueComplete ? promotedBonusSlugs(state, bonusPool) : [];
+  const effectiveQueue = afterProgram ? [...queue, ...promotedOrder] : [...queue];
   const expected = expectedNewDone(index, queue.length);
   // Today's own problems are not "due" yet: being behind means missing what earlier days required, and
   // being ahead means exceeding what today requires. In between is on pace.
@@ -216,6 +247,49 @@ export function planDay(
     return {
       activity,
       minutes: estimatedMinutes(activity.type, activity.slug, budgets),
+      overdue: false,
+      persisted: false,
+    };
+  };
+  const makePromotedVirtual = (slug: string): PlanItem => {
+    const activity = createActivity([...state.activities, ...created], {
+      type: 'new',
+      slug,
+      dueDate: date,
+      createdAt: date,
+    });
+    const taken = new Set([...state.activities, ...created].map((a) => a.id));
+    const base = promotedBonusId(slug, date);
+    let id = base;
+    let suffix = 2;
+    while (taken.has(id)) id = `${base}#${suffix++}`;
+    const promoted = { ...activity, id };
+    created.push(promoted);
+    return {
+      activity: promoted,
+      minutes: estimatedMinutes(promoted.type, promoted.slug, budgets),
+      overdue: false,
+      persisted: false,
+    };
+  };
+  const makeRetentionVirtual = (slug: string, dueDate: string, offset: 45 | 90 | 180): PlanItem => {
+    const activity = createActivity([...state.activities, ...created], {
+      type: 'blind',
+      slug,
+      // The ID tracks the milestone; never write a catch-up onto an old calendar day.
+      dueDate: date,
+      createdAt: date,
+    });
+    const taken = new Set([...state.activities, ...created].map((a) => a.id));
+    const base = retentionReviewId(slug, dueDate, offset);
+    let id = base;
+    let suffix = 2;
+    while (taken.has(id)) id = `${base}#${suffix++}`;
+    const retention = { ...activity, id };
+    created.push(retention);
+    return {
+      activity: retention,
+      minutes: estimatedMinutes(retention.type, retention.slug, budgets),
       overdue: false,
       persisted: false,
     };
@@ -311,7 +385,7 @@ export function planDay(
 
   // 3. New problems already committed for today (done, started, or materialized).
   const queueIndex = (slug: string): number => {
-    const i = queue.indexOf(slug);
+    const i = effectiveQueue.indexOf(slug);
     return i === -1 ? Number.MAX_SAFE_INTEGER : i;
   };
   // A midnight-based build may have materialized a second unopened card for the same problem.
@@ -325,16 +399,14 @@ export function planDay(
         (isMandatory(a, date) || (a.status === 'planned' && a.dueDate === date && !committedNew.has(a.slug))),
     )
     .sort((a, b) => queueIndex(a.slug) - queueIndex(b.slug) || (a.id < b.id ? -1 : 1));
-  // Bonus-pool problems are never core: they are handled as offers below. The rest are core problems from the
-  // queue (a queue problem beyond the daily two, saved by an older version as the bonus, still counts as one
-  // bonus offer).
-  const poolSlugs = new Set(bonusPool);
-  const todaysQueue = todaysNew.filter((a) => !poolSlugs.has(a.slug));
+  // Before day 61, bonus-pool problems are offers only. After the original queue is complete, promoted pool
+  // activities are regular new work and carry a distinguishable ID so completion follows the normal review cycle.
+  const todaysQueue = todaysNew.filter((a) => !poolSlugs.has(a.slug) || isPromotedBonusActivity(a));
   const coreCount = consolidation ? todaysQueue.length : coreNewCount(todaysQueue.map((a) => a.slug));
   const overflow = todaysQueue.slice(coreCount);
-  const legacyOverflowBonus = overflow[0];
+  const legacyOverflowBonus = !afterProgram ? overflow[0] : undefined;
   const newItems = todaysQueue.slice(0, coreCount).map(toItem);
-  newItems.push(...overflow.slice(1).map(toItem));
+  newItems.push(...overflow.slice(afterProgram ? 0 : 1).map(toItem));
 
   const sum = (items: readonly PlanItem[]): number => items.reduce((n, i) => n + i.minutes, 0);
   let used = sum(reviewItems) + sum(benchmarkItems) + sum(newItems);
@@ -351,6 +423,26 @@ export function planDay(
     } else {
       fitting = false;
       carriedOver.push(item);
+    }
+  }
+
+  // Long retention is derived from completed learning history, never backfilled into state. It is inserted after
+  // regular reviews and before any new work, with at most one checkpoint fitting the remaining cap.
+  if (afterProgram) {
+    const busy = new Set([
+      ...reviewItems.map((item) => item.activity.slug),
+      ...carriedOver.map((item) => item.activity.slug),
+      ...mergedAway.map((activity) => activity.slug),
+      ...newItems.map((item) => item.activity.slug),
+    ]);
+    const retention = dueLongReviews(state, date).find((candidate) => {
+      if (busy.has(candidate.slug)) return false;
+      return used + estimatedMinutes('blind', candidate.slug, budgets) <= capMinutes;
+    });
+    if (retention) {
+      const item = makeRetentionVirtual(retention.slug, retention.dueDate, retention.offset);
+      reviewItems.push(item);
+      used += item.minutes;
     }
   }
 
@@ -415,7 +507,7 @@ export function planDay(
   }
   if (!consolidation) {
     // A problem skipped or postponed today is not offered again today, even as the Easy third problem.
-    const upcoming = queue.filter((slug) => !consumed.has(slug) && !skippedToday.has(slug));
+    const upcoming = effectiveQueue.filter((slug) => !consumed.has(slug) && !skippedToday.has(slug));
     let next = 0;
     while (next < upcoming.length) {
       const slug = upcoming[next]!;
@@ -424,7 +516,9 @@ export function planDay(
       else if (newItems.length < MAX_NEW_PROBLEMS_PER_DAY && isEasy(slug)) limit = capMinutes + SOFT_OVERFLOW_MIN;
       else break;
       if (used + estimatedMinutes('new', slug, budgets) > limit) break;
-      const item = makeVirtual({ type: 'new', slug, dueDate: date, createdAt: date });
+      const item = afterProgram && poolSlugs.has(slug)
+        ? makePromotedVirtual(slug)
+        : makeVirtual({ type: 'new', slug, dueDate: date, createdAt: date });
       newItems.push(item);
       used += item.minutes;
       next += 1;
@@ -442,19 +536,32 @@ export function planDay(
   const completedBonuses = state.activities
     .filter(
       (a) =>
-        a.type === 'new' && a.status === 'done' && a.completedAt === date && poolSlugs.has(a.slug),
+        a.type === 'new' &&
+        a.status === 'done' &&
+        a.completedAt === date &&
+        poolSlugs.has(a.slug) &&
+        (!afterProgram || !isPromotedBonusActivity(a)),
     )
     .map(toOffer);
-  const legacyDone = legacyOverflowBonus?.status === 'done';
+  const legacyDone = !afterProgram && legacyOverflowBonus?.status === 'done';
   if (legacyOverflowBonus && legacyDone) completedBonuses.push(toOffer(legacyOverflowBonus));
-  const legacyOpen = legacyOverflowBonus && !legacyDone ? [toOffer(legacyOverflowBonus)] : [];
+  const legacyOpen = !afterProgram && legacyOverflowBonus && !legacyDone ? [toOffer(legacyOverflowBonus)] : [];
   const slots = BONUS_SLOTS - legacyOpen.length;
-  const stored = openBonusOffers(state, poolSlugs, slots).map(toOffer);
-  const selection = selectBonusSlugs(state, {
+  // A promoted activity is regular work, not an offer. Hide it from the legacy offer selector without mutating
+  // history; core slugs are also excluded so an unmaterialized promotion cannot be offered twice on one render.
+  const offerState = afterProgram
+    ? { ...state, activities: state.activities.filter((activity) => activity.status === 'done' || !isPromotedBonusActivity(activity)) }
+    : state;
+  const stored = openBonusOffers(offerState, poolSlugs, slots).map(toOffer);
+  const selection = selectBonusSlugs(offerState, {
     pool: bonusPool,
     count: slots - stored.length,
     coreSlugs: items.map((i) => i.activity.slug),
-    exclude: new Set([...stored, ...legacyOpen].map((i) => i.activity.slug)),
+    exclude: new Set([
+      ...stored,
+      ...legacyOpen,
+      ...(afterProgram ? items.map((item) => item.activity.slug) : []),
+    ].map((item) => typeof item === 'string' ? item : item.activity.slug)),
   });
   const offers = selection.slugs.map((slug) =>
     makeVirtual({ type: 'new', slug, dueDate: date, createdAt: date }),

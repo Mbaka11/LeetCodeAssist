@@ -52,10 +52,10 @@ describe('CalendarView compact layout structure (DOM)', () => {
     expect(container.querySelector('.activity-heatmap')).toBeNull();
     const summary = root.querySelector('.cal-summary')!;
     expect([...summary.children].map((el) => el.className)).toEqual(['card cal-overview', 'card cal-streak']);
-    expect(container.querySelectorAll('.calendar-grid .cal-day')).toHaveLength(60);
+    expect(container.querySelectorAll('.calendar-grid .cal-day')).toHaveLength(90);
     const sections = [...container.querySelectorAll('.calendar-section')];
-    expect(sections.map((el) => el.getAttribute('aria-label'))).toEqual(['Days 1–30', 'Days 31–60']);
-    expect(sections.map((el) => el.querySelectorAll('.cal-day').length)).toEqual([30, 30]);
+    expect(sections.map((el) => el.getAttribute('aria-label'))).toEqual(['Days 1–30', 'Days 31–60', 'Days 61–90']);
+    expect(sections.map((el) => el.querySelectorAll('.cal-day').length)).toEqual([30, 30, 30]);
   });
 
   it('shows Refresh, the username, the age and the compact numbers in the streak card', async () => {

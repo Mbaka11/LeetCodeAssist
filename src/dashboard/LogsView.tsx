@@ -18,7 +18,8 @@ import {
   type LogRow,
   type LogStatus,
 } from '../core/logs';
-import type { ActivityType, AppState, Difficulty, Outcome } from '../core/types';
+import { MISTAKE_TAGS, MISTAKE_TAG_LABELS } from '../core/types';
+import type { ActivityType, AppState, Difficulty, MistakeTag, Outcome } from '../core/types';
 import { CATEGORY_NAMES } from '../data/neetcode150';
 import { formatMinutes } from '../lib/format';
 import {
@@ -153,6 +154,13 @@ function FilterBar({
         </select>
       </label>
       <label className="field">
+        <span>Mistake tag</span>
+        <select value={filters.mistakeTag ?? ''} onChange={(e) => set('mistakeTag', e.target.value as MistakeTag | '')}>
+          <option value="">All</option>
+          {MISTAKE_TAGS.map((tag) => <option key={tag} value={tag}>{MISTAKE_TAG_LABELS[tag]}</option>)}
+        </select>
+      </label>
+      <label className="field">
         <span>Category</span>
         <select value={filters.category ?? ''} onChange={(e) => set('category', e.target.value)}>
           <option value="">All</option>
@@ -188,6 +196,7 @@ function SummaryChips({ rows }: { rows: readonly LogRow[] }) {
   const summary = summarizeLogRows(rows);
   const { averageMinutes, averageBudgetMinutes, averageDeltaMinutes, soloRate } = summary;
   const tone = averageDeltaMinutes === null ? undefined : deltaTone(averageDeltaMinutes);
+  const mistakeTags = MISTAKE_TAGS.filter((tag) => summary.mistakeTags[tag] > 0);
   return (
     <dl className="log-chips" aria-label="Summary of the rows below">
       <div className="log-chip">
@@ -209,6 +218,10 @@ function SummaryChips({ rows }: { rows: readonly LogRow[] }) {
       <div className="log-chip">
         <dt>Solo rate</dt>
         <dd>{soloRate === null ? '–' : `${Math.round(soloRate * 100)}%`}</dd>
+      </div>
+      <div className="log-chip log-journal-summary">
+        <dt>Mistake journal</dt>
+        <dd>{mistakeTags.length === 0 ? '–' : mistakeTags.map((tag) => `${MISTAKE_TAG_LABELS[tag]} ${summary.mistakeTags[tag]}`).join(' · ')}</dd>
       </div>
     </dl>
   );
@@ -259,6 +272,11 @@ function LogTable({ rows, onEdit }: { rows: readonly LogRow[]; onEdit?: ((id: st
               <td>
                 {row.outcome ? OUTCOME_LABELS[row.outcome] : '–'}
                 {row.hintsUsed > 0 ? <small className="muted"> · {row.hintsUsed} {row.hintsUsed === 1 ? 'hint' : 'hints'}</small> : null}
+                {row.mistakeTags && row.mistakeTags.length > 0 ? (
+                  <div className="log-mistake-tags" aria-label="Mistake tags">
+                    {row.mistakeTags.map((tag) => <Badge key={tag} tone="warn">{MISTAKE_TAG_LABELS[tag]}</Badge>)}
+                  </div>
+                ) : null}
               </td>
               <td>
                 {row.status === 'done' ? <span className="muted">Done</span> : <Badge tone={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</Badge>}

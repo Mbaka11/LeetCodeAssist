@@ -27,6 +27,36 @@ export type ReviewType = 'recall' | 'rebuild' | 'resolve' | 'blind' | 'retry';
 
 export type Outcome = 'solo' | 'hint' | 'solution' | 'stuck';
 
+/** Fixed quick tags for the optional mistake journal on completed activities. */
+export const MISTAKE_TAGS = [
+  'pattern',
+  'algorithm',
+  'data-structure',
+  'implementation',
+  'edge-case',
+  'complexity',
+  'off-by-one',
+  'debugging',
+  'time',
+  'other',
+] as const;
+
+export type MistakeTag = (typeof MISTAKE_TAGS)[number];
+
+/** Stable presentation labels for mistake tags; IDs are used in persisted data and reports. */
+export const MISTAKE_TAG_LABELS: Record<MistakeTag, string> = {
+  pattern: 'Pattern',
+  algorithm: 'Algorithm',
+  'data-structure': 'Data structure',
+  implementation: 'Implementation',
+  'edge-case': 'Edge case',
+  complexity: 'Complexity',
+  'off-by-one': 'Off-by-one',
+  debugging: 'Debugging',
+  time: 'Time pressure',
+  other: 'Other',
+};
+
 export type ActivityStatus = 'planned' | 'in_progress' | 'done' | 'skipped';
 
 export type ProblemStatus =
@@ -76,10 +106,17 @@ export interface Activity {
    */
   extra?: boolean;
   /**
+   * Part of the optional LeetCode daily (its first attempt or its one redo). Shown in the daily card only: the
+   * planner, pace, cap and Today's activities never see it.
+   */
+  daily?: boolean;
+  /**
    * How many hints (1-3, in order: nudge, insight, sketch) were revealed during this attempt.
    * Absent means none. Additive: older saved data simply lacks it.
    */
   hintsUsed?: number;
+  /** Optional quick mistake-journal tags selected when this activity was completed. */
+  mistakeTags?: MistakeTag[];
   /**
    * Set on a skipped `new` activity that was postponed: the problem moved back in the queue and is
    * planned again later, unlike a plain skip which drops it from the program.

@@ -11,9 +11,9 @@ import { BonusOffers } from './BonusOffers';
 const actions = new Proxy({}, { get: () => () => Promise.resolve() }) as AppActions;
 const NOW = new Date(2025, 0, 6, 10).getTime();
 
-function render(plan: DayPlan, targetMinutes = 150): string {
+function render(plan: DayPlan): string {
   return renderToStaticMarkup(
-    <BonusOffers plan={plan} targetMinutes={targetMinutes} now={NOW} actions={actions} budgets={undefined} />,
+    <BonusOffers plan={plan} now={NOW} actions={actions} budgets={undefined} />,
   );
 }
 
@@ -35,52 +35,9 @@ describe('BonusOffers', () => {
     expect(count(html, '>Start</button>')).toBe(2);
   });
 
-  it('shows the added time against the target for each offer', () => {
+  it('shows no time warning next to the offers', () => {
     const html = render(planDay(newState(), day(1)));
-    // Both offers add the same time, so the note is said once for both.
-    expect(count(html, 'bonus-impact bonus-impact-')).toBe(1);
-    expect(html).toContain('Each: Adds ~');
-  });
-
-  it('still offers both problems and warns about the cap when the core plan already fills it', () => {
-    const base = newState();
-    const tight: AppState = { ...base, settings: { ...base.settings, dailyTargetMin: 30, dailyCapMin: 40 } };
-    const plan = planDay(tight, day(1));
-    expect(plan.plannedMinutes).toBeGreaterThan(plan.capMinutes);
-    expect(plan.bonuses).toHaveLength(2);
-    const html = render(plan, 30);
-    expect(count(html, 'class="bonus-offer"')).toBe(2);
-    expect(count(html, 'bonus-impact-over-cap')).toBe(1);
-    expect(html).toContain('over your 40 min cap');
-  });
-
-  it('keeps a started offer visible with its timer controls and no extra-time warning', () => {
-    const state = materializePlan(newState(), planDay(newState(), day(1)));
-    const offer = planDay(state, day(1)).bonuses[0]!;
-    const started = startExtraPractice(state, offer.activity.slug, NOW).state;
-    const plan = planDay(started, day(1));
-    expect(plan.bonuses).toHaveLength(2);
-    const html = render(plan);
-    expect(html).toContain('>Pause</button>');
-    expect(html).toContain('>Approach found</button>');
-    expect(html).toContain('>Finish</button>');
-    expect(count(html, 'bonus-impact bonus-impact-')).toBe(1);
-  });
-
-  it('counts a started offer in the time impact shown for the other offer', () => {
-    const state = materializePlan(newState(), planDay(newState(), day(1)));
-    const [first, second] = planDay(state, day(1)).bonuses;
-    const base = planDay(state, day(1));
-    const roomy = base.plannedMinutes + Math.max(first!.minutes, second!.minutes);
-    expect(roomy).toBeLessThan(base.capMinutes);
-    // Before anything is started, either offer alone fits the target.
-    expect(count(render(base, roomy), 'bonus-impact-within-target')).toBe(1);
-    const started = startExtraPractice(state, first!.activity.slug, NOW).state;
-    const html = render(planDay(started, day(1)), roomy);
-    // The running offer adds its minutes, so the remaining planned offer now goes over the target.
-    expect(count(html, 'bonus-impact bonus-impact-')).toBe(1);
-    expect(html).not.toContain('bonus-impact-within-target');
-    expect(html).toMatch(/bonus-impact-over-(target|cap)/);
+    expect(count(html, 'bonus-impact')).toBe(0);
   });
 
   it('lists finished bonus problems in one line and offers two new ones', () => {

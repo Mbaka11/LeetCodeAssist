@@ -128,6 +128,17 @@ describe('buildLogRows', () => {
     expect(row?.category).toBeUndefined();
   });
 
+  it('carries optional mistake tags into rows and the filtered summary', () => {
+    const state = withActivity(newState(), {
+      id: 'new:two-sum:tagged', slug: 'two-sum', type: 'new', status: 'done', completedAt: day(1),
+      totalMs: 60_000, mistakeTags: ['pattern', 'edge-case'],
+    });
+    const rows = buildLogRows(state);
+    expect(rows[0]?.mistakeTags).toEqual(['pattern', 'edge-case']);
+    expect(filterLogRows(rows, { mistakeTag: 'edge-case' })).toHaveLength(1);
+    expect(summarizeLogRows(rows).mistakeTags).toMatchObject({ pattern: 1, 'edge-case': 1 });
+  });
+
   it('is empty for a fresh state', () => {
     expect(buildLogRows(newState())).toEqual([]);
   });
@@ -183,7 +194,7 @@ describe('summarizeLogRows', () => {
 
   it('has no averages without done rows', () => {
     const skippedOnly = buildLogRows(sampleState()).filter((r) => r.status !== 'done');
-    expect(summarizeLogRows(skippedOnly)).toEqual({
+    expect(summarizeLogRows(skippedOnly)).toMatchObject({
       count: 2,
       doneCount: 0,
       totalMinutes: 0,
@@ -191,6 +202,10 @@ describe('summarizeLogRows', () => {
       averageBudgetMinutes: null,
       averageDeltaMinutes: null,
       soloRate: null,
+    });
+    expect(summarizeLogRows(skippedOnly).mistakeTags).toEqual({
+      pattern: 0, algorithm: 0, 'data-structure': 0, implementation: 0, 'edge-case': 0,
+      complexity: 0, 'off-by-one': 0, debugging: 0, time: 0, other: 0,
     });
     expect(summarizeLogRows([]).count).toBe(0);
   });
@@ -213,9 +228,9 @@ describe('logRowsToCsv', () => {
     expect(lines).toHaveLength(1 + 4 + 1); // header, four rows, empty tail after the final CRLF
     expect(lines[lines.length - 1]).toBe('');
     expect(lines).toContain(
-      `${day(1)},1,new,Valid Anagram,valid-anagram,Easy,Arrays & Hashing,30,,15,15,hint,0,done`,
+      `${day(1)},1,new,Valid Anagram,valid-anagram,Easy,Arrays & Hashing,30,,15,15,hint,0,,done`,
     );
-    expect(lines).toContain(`${day(2)},2,recall,Two Sum,two-sum,Easy,Arrays & Hashing,,,5,,,0,skipped`);
+    expect(lines).toContain(`${day(2)},2,recall,Two Sum,two-sum,Easy,Arrays & Hashing,,,5,,,0,,skipped`);
   });
 
   it('only has the header for no rows', () => {
@@ -235,7 +250,7 @@ describe('logRowsToCsv', () => {
       status: 'skipped',
     };
     expect(logRowsToCsv([row]).split('\r\n')[1]).toBe(
-      `${day(1)},1,new,"Say ""hi"", then\nleave",odd,,,,,40,,,0,skipped`,
+      `${day(1)},1,new,"Say ""hi"", then\nleave",odd,,,,,40,,,0,,skipped`,
     );
   });
 

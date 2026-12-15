@@ -17,7 +17,6 @@ import { Card } from './Card';
  */
 export function BonusOffers({
   plan,
-  targetMinutes,
   now,
   actions,
   budgets,
@@ -25,7 +24,6 @@ export function BonusOffers({
   history = [],
 }: {
   plan: DayPlan;
-  targetMinutes: number;
   now: number;
   actions: AppActions;
   budgets: BudgetOverrides | undefined;
@@ -35,20 +33,6 @@ export function BonusOffers({
 }) {
   const { bonuses, completedBonuses, bonusHold } = plan;
   if (bonuses.length === 0 && completedBonuses.length === 0 && !bonusHold && reviews.length === 0) return null;
-  const doneMinutes = completedBonuses.reduce((sum, item) => sum + item.minutes, 0);
-  const startedMinutes = bonuses
-    .filter((item) => item.activity.status !== 'planned')
-    .reduce((sum, item) => sum + item.minutes, 0);
-  const countedMinutes = plan.plannedMinutes + doneMinutes + startedMinutes;
-  const impacts = bonuses.map((item) =>
-    item.activity.status === 'planned'
-      ? bonusTimeImpact({ countedMinutes, offerMinutes: item.minutes, targetMinutes, capMinutes: plan.capMinutes })
-      : null,
-  );
-  // When every offer has the same time note, say it once above them instead of once per offer.
-  const first = impacts[0];
-  const sharedImpact = first && impacts.every((i) => i !== null && i.message === first.message && i.level === first.level) ? first : null;
-
   return (
     <Card title={`Optional bonus problems (${bonuses.length} offered)`} className="bonus-offers">
       <details className="explain">
@@ -60,22 +44,9 @@ export function BonusOffers({
       </details>
       {bonuses.length > 0 ? (
         <div className="stack-tight">
-          {sharedImpact ? (
-            <p className={`bonus-impact bonus-impact-${sharedImpact.level}`}>
-              <span aria-hidden="true">{sharedImpact.level === 'within-target' ? '○' : '⚠'}</span>{' '}
-              {bonuses.length > 1 ? `Each: ${sharedImpact.message}` : sharedImpact.message}
-            </p>
-          ) : null}
-          {bonuses.map((item, index) => {
-            const impact = sharedImpact ? null : impacts[index];
+          {bonuses.map((item) => {
             return (
               <div key={item.activity.id} className="bonus-offer">
-                {impact ? (
-                  <p className={`bonus-impact bonus-impact-${impact.level}`}>
-                    <span aria-hidden="true">{impact.level === 'within-target' ? '○' : '⚠'}</span>{' '}
-                    {impact.message}
-                  </p>
-                ) : null}
                 <ActivityCard
                   activity={item.activity}
                   now={now}

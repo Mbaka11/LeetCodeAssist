@@ -26,9 +26,11 @@ describe('calendarDays: retired duplicate reviews', () => {
 });
 
 describe('calendarDays', () => {
-  it('lists days 1-60 with markers and a highlighted today', () => {
+  it('keeps days 1-60 and shows the first complete post-program block', () => {
     const days = calendarDays(newState(), day(1));
-    expect(days).toHaveLength(60);
+    expect(days).toHaveLength(90);
+    expect(days.slice(0, 60).every((d) => !d.overflow)).toBe(true);
+    expect(days.slice(60).every((d) => d.overflow)).toBe(true);
     expect(days[0]).toMatchObject({ date: START, dayIndex: 1, kind: 'today', isBenchmark: true, overflow: false });
     expect(days.filter((d) => d.isConsolidation).map((d) => d.dayIndex)).toEqual([7, 14, 21, 28, 35, 42, 49, 56]);
     expect(days.filter((d) => d.isBenchmark).map((d) => d.dayIndex)).toEqual([1, 15, 30, 45, 60]);
@@ -117,18 +119,44 @@ describe('calendarDays', () => {
     expect(first.streakQualified).toBe(false);
   });
 
-  it('adds overflow days that have reviews and today when it is past day 60', () => {
-    // Learn problems on day 59: recall lands on day 60, rebuild on 62, resolve on 66 and blind on 80.
+  it('shows complete rolling blocks at day 60 and each 30-day boundary', () => {
+    // Learn problems on day 59: reviews still land on 62, 66 and 80 inside the first block.
     let state = newState();
     state = simulateDay(state, day(59)).state;
-    const days = calendarDays(state, day(60));
-    const overflow = days.filter((d) => d.overflow);
-    expect(overflow.map((d) => d.dayIndex)).toEqual([62, 66, 80]);
-    expect(overflow.every((d) => d.kind === 'future' && d.entries.length > 0)).toBe(true);
+    const at60 = calendarDays(state, day(60));
+    expect(at60.map((d) => d.dayIndex)).toEqual(Array.from({ length: 90 }, (_, i) => i + 1));
+    expect(at60.find((d) => d.dayIndex === 62)?.entries.length).toBeGreaterThan(0);
+    expect(at60.find((d) => d.dayIndex === 66)?.entries.length).toBeGreaterThan(0);
+    expect(at60.find((d) => d.dayIndex === 80)?.entries.length).toBeGreaterThan(0);
 
-    const later = calendarDays(state, day(70));
-    expect(later.filter((d) => d.overflow).map((d) => d.dayIndex)).toEqual([62, 66, 70, 80]);
-    expect(later.find((d) => d.dayIndex === 70)?.kind).toBe('today');
+    const at90 = calendarDays(state, day(90));
+    expect(at90).toHaveLength(90);
+    expect(at90.find((d) => d.dayIndex === 90)?.kind).toBe('today');
+    expect(at90.find((d) => d.dayIndex === 91)).toBeUndefined();
+
+    const at91 = calendarDays(state, day(91));
+    expect(at91).toHaveLength(120);
+    expect(at91.slice(60, 90).map((d) => d.dayIndex)).toEqual(Array.from({ length: 30 }, (_, i) => i + 61));
+    expect(at91.find((d) => d.dayIndex === 91)?.kind).toBe('today');
+    expect(at91.find((d) => d.dayIndex === 120)?.kind).toBe('future');
+  });
+
+  it('adds weekly interview appointments without changing state', () => {
+    const state = newState();
+    const before = structuredClone(state);
+    const days = calendarDays(state, day(60));
+    expect(days.filter((d) => d.appointments.length > 0).map((d) => d.dayIndex)).toEqual([61, 68, 75, 82, 89]);
+    expect(days.find((d) => d.dayIndex === 61)?.appointments[0]).toMatchObject({
+      kind: 'interview',
+      title: 'Weekly interview simulation',
+      href: '#/practice',
+    });
+    expect(state).toEqual(before);
+
+    const withPrep = { ...state, interviewPrep: { companyId: 'google' as const, date: day(75), createdAt: 1 } };
+    const prepared = calendarDays(withPrep, day(60));
+    expect(prepared.filter((d) => d.appointments.length > 0).map((d) => d.dayIndex)).toEqual([61, 68, 75]);
+    expect(prepared.find((d) => d.dayIndex === 75)?.appointments[0]?.title).toBe('Google interview simulation');
   });
 });
 

@@ -3,6 +3,24 @@
 All notable changes to LeetCode Assist. The stored data format (`version: 1`) is unchanged: all new
 fields are optional, so data saved by earlier versions keeps working.
 
+## 0.20.0
+
+- Continue the same calendar in 30-day blocks after Day 60, with optional weekly interview appointments and no reset.
+- Finish the original queue before adding free NeetCode pool problems by weakness and similarity. Preserve open optional offers.
+- Add at most one budgeted long-term blind check per day for mastered problems at +45, +90 or +180 days.
+- Add Readiness, category and related-problem evidence, weekly recommendations and optional mistake tags with Logs filtering and CSV export.
+- Correct side-panel checklist types and add continuous integration checks.
+
+## 0.19.2
+
+### Fixed
+- **The LeetCode daily no longer counts in Today's activities.** Its attempt and its redo are marked `daily` and the planner ignores them: no effect on the plan, cap, pace or the checklist.
+- **The redo lives in the daily card.** Solved alone, the daily is finished. With a hint, the solution or stuck, it comes back once as a rebuild 3 days later, shown in the daily card (Start or Skip), with no retry and no further review.
+- **A daily saved by 0.19.0 / 0.19.1 is repaired automatically.** Its attempts and its redo move into the daily card the next time Today opens.
+- **The daily card sits above Optional bonus.**
+- **The orange time warning on the bonus offers is gone.** It took room for nothing.
+- **"Loading today's daily…" now shows why it is stuck.** If the background worker does not answer (an older build still loaded: reload the extension) or reports an error, the card says so and offers *Try again*.
+
 ## 0.19.1
 
 ### Fixed

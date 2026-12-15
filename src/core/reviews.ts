@@ -9,6 +9,7 @@ import {
   isReviewType,
 } from './activities';
 import { addDays, compareDates } from './dates';
+import { isPromotedBonusActivity } from './training';
 import { elapsedMs, pauseTimer } from './timer';
 import type { Activity, ActivityType, AppState, Outcome, ProblemStatus, ReviewType } from './types';
 
@@ -52,7 +53,7 @@ function skipPlanned(
  */
 export function scheduleReview(
   activities: readonly Activity[],
-  params: { type: ReviewType; slug: string; dueDate: string; createdAt: string },
+  params: { type: ReviewType; slug: string; dueDate: string; createdAt: string; daily?: boolean },
 ): Activity[] {
   const clashing = activities.filter(
     (a) =>
@@ -112,6 +113,7 @@ export function applyOutcome(state: AppState, activityId: string, completion: Co
       slug,
       dueDate: addDays(completedDate, days),
       createdAt,
+      ...(activity.daily ? { daily: true } : {}),
     });
   };
 
@@ -131,11 +133,21 @@ export function applyOutcome(state: AppState, activityId: string, completion: Co
   switch (activity.type) {
     case 'new':
     case 'benchmark': {
+      if (activity.daily) {
+        // The LeetCode daily is optional and apart from the program: solved alone it is finished; with a hint, the
+        // solution or when stuck it comes back once as a rebuild. Nothing else is scheduled or skipped.
+        if (outcome === 'solo') next = withStatus(next, slug, 'reviewed');
+        else {
+          schedule('rebuild', EXTRA_REBUILD_OFFSET);
+          next = withStatus(next, slug, 'learning');
+        }
+        break;
+      }
       // (Re)start the review cycle from the actual completion date. A benchmark is a real problem too.
       activities = skipPlanned(activities, slug, (a) =>
         (CYCLE_TYPES as readonly ActivityType[]).includes(a.type),
       );
-      if (activity.type === 'new' && isBonusProblem(slug)) {
+      if (activity.type === 'new' && isBonusProblem(slug) && !isPromotedBonusActivity(activity)) {
         // A bonus problem is optional work: two rebuilds and nothing else (no recall, resolve or blind).
         for (const days of BONUS_REBUILD_OFFSETS) schedule('rebuild', days);
       } else if (activity.type === 'new' && next.extraProblems?.[slug] !== undefined) {
@@ -159,6 +171,11 @@ export function applyOutcome(state: AppState, activityId: string, completion: Co
     }
     case 'recall':
     case 'rebuild': {
+      if (activity.daily) {
+        // The one redo of the daily: no retry, no further review.
+        next = withStatus(next, slug, outcome === 'solo' ? 'reviewed' : 'consolidating');
+        break;
+      }
       if (isFailure(outcome)) {
         schedule('retry', 1);
         next = withStatus(next, slug, 'consolidating');
@@ -260,7 +277,7 @@ function bonusProblemsToSimplify(state: AppState): string[] {
   const slugs = new Set<string>();
   for (const a of state.activities) {
     if (a.status !== 'planned' || a.extra || !FULL_CYCLE_ONLY.includes(a.type) || !isBonusProblem(a.slug)) continue;
-    if (state.activities.some((b) => b.slug === a.slug && b.type === 'new' && b.status === 'done')) slugs.add(a.slug);
+    if (state.activities.some((b) => b.slug === a.slug && b.type === 'new' && b.status === 'done' && !isPromotedBonusActivity(b))) slugs.add(a.slug);
   }
   return [...slugs];
 }

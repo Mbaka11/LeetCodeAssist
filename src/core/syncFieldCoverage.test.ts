@@ -13,7 +13,7 @@ import type { AppState, RoadmapFilters, Settings } from './types';
  */
 const appStateFields: Record<Exclude<keyof AppState, 'version'>, true> = {
   settings: true, activities: true, notes: true, problemStatus: true, checked: true, favorites: true,
-  savedRoadmapFilters: true, simulations: true, drillSessions: true, interviewPrep: true, queue: true,
+  savedRoadmapFilters: true, simulations: true, drillSessions: true, interviewPrep: true, queue: true, extraProblems: true,
 };
 const settingsFields: Record<keyof Settings, true> = {
   startDate: true, dailyTargetMin: true, dailyCapMin: true, morningNotify: true, eveningNotify: true, language: true,
@@ -30,7 +30,7 @@ const prep: InterviewPrep = { companyId: 'google', date: '2025-02-01', createdAt
 
 function fullState(): AppState {
   const base = defaultState('2025-01-01');
-  const activity = createActivity([], { slug: 'valid-anagram', type: 'resolve', dueDate: '2025-01-07', createdAt: '2025-01-07' });
+  const activity = { ...createActivity([], { slug: 'valid-anagram', type: 'resolve', dueDate: '2025-01-07', createdAt: '2025-01-07' }), mistakeTags: ['pattern', 'edge-case'] as const };
   return validateState({
     ...base,
     settings: { ...base.settings, roadmapView: 'all', roadmapCatalog: 'blind75', roadmapDetail: 'detailed', roadmapGroup: 'company',
@@ -45,6 +45,7 @@ function fullState(): AppState {
     drillSessions: { drill },
     interviewPrep: prep,
     queue: ['valid-anagram', 'two-sum'],
+    extraProblems: { 'smallest-string-with-swaps': { title: 'Smallest String With Swaps', difficulty: 'Medium', tags: ['Union-Find'], source: 'daily', date: '2025-01-02' } },
   });
 }
 

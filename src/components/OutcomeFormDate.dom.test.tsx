@@ -45,6 +45,14 @@ describe('automatic Finish training date', () => {
     expect(save).toHaveBeenCalledExactlyOnceWith('solo', undefined, '2026-01-01');
   });
 
+  it('submits selected optional mistake tags without making them required', () => {
+    const { save } = setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pattern' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Edge case' }));
+    fireEvent.click(saveButton());
+    expect(save).toHaveBeenCalledExactlyOnceWith('solo', undefined, '2025-01-06', ['pattern', 'edge-case']);
+  });
+
   it('still rejects invalid minutes', () => {
     const { save } = setup();
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Time logged (min)' }), { target: { value: '-1' } });

@@ -259,7 +259,9 @@ function ExtraProblemPanel({
 
 const OPTIONAL_BONUS_TAG = 'Optional bonus';
 
-const isOpenItem = (item: PlanItem): boolean =>
+type ChecklistItem = PlanItem & { tag?: string };
+
+const isOpenItem = (item: Pick<PlanItem, 'activity'>): boolean =>
   item.activity.status === 'planned' || item.activity.status === 'in_progress';
 
 function ChecklistRow({
@@ -267,7 +269,7 @@ function ChecklistRow({
   openProblem,
   hideTag,
 }: {
-  items: readonly (PlanItem & { tag?: string })[];
+  items: readonly ChecklistItem[];
   openProblem: (slug: string) => void;
   /** A tag the surrounding section already states (the Optional bonus heading). */
   hideTag?: string;
@@ -325,7 +327,7 @@ function TodayChecklist({
   }
   const open = plan.items.filter(isOpenItem);
   const doneCount = plan.items.length - open.length;
-  const groups = groupActivities([
+  const groups = groupActivities<ChecklistItem>([
     ...plan.items,
     ...plan.bonuses.map((item) => ({ ...item, tag: OPTIONAL_BONUS_TAG })),
     ...plan.carriedOver.map((item) => ({ ...item, tag: 'Carried over' })),

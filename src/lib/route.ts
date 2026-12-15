@@ -4,6 +4,7 @@ export type Route =
   | { view: 'roadmap' }
   | { view: 'logs' }
   | { view: 'weekly' }
+  | { view: 'readiness' }
   | { view: 'practice' }
   | { view: 'problem'; slug: string }
   | { view: 'settings' };
@@ -27,6 +28,8 @@ export function parseRoute(hash: string): Route {
       return { view: 'roadmap' };
     case 'logs':
       return { view: 'logs' };
+    case 'readiness':
+      return { view: 'readiness' };
     case 'weekly':
       return { view: 'weekly' };
     case 'practice':

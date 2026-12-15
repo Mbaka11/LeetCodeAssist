@@ -8,6 +8,7 @@ const LINKS: { view: Route['view']; href: string; label: string }[] = [
   { view: 'roadmap', href: '#/roadmap', label: 'Roadmap' },
   { view: 'logs', href: '#/logs', label: 'Logs' },
   { view: 'weekly', href: '#/weekly', label: 'Weekly review' },
+  { view: 'readiness', href: '#/readiness', label: 'Readiness' },
   { view: 'practice', href: '#/practice', label: 'Practice' },
   { view: 'settings', href: '#/settings', label: 'Settings' },
 ];

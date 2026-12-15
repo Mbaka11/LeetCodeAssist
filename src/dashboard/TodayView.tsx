@@ -11,11 +11,13 @@ import { WorkedTotal } from '../components/WorkedTotal';
 import { isReviewType } from '../core/activities';
 import { diffDays, trainingDateFromTimestamp, trainingDayStart } from '../core/dates';
 import { planDay, type PlanItem } from '../core/planner';
+import { needsDailyRepair } from '../lib/commands';
 import { needsBenchmarkBackfill, needsBonusSimplify } from '../core/reviews';
 import { computeStreak, dailyTargetMinutes } from '../core/state';
 import { elapsedMs } from '../core/timer';
 import type { AppState } from '../core/types';
 import { workedTotals } from '../core/worked';
+import { isPromotedBonusActivity } from '../core/training';
 import { isBonusProblem } from '../data/bonus';
 import { getProblem } from '../data/neetcode150';
 import { PROGRAM_LENGTH_DAYS } from '../data/program';
@@ -52,7 +54,8 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
     plan.bonuses.some((offer) => !offer.persisted) ||
     plan.missedBenchmarks.some((item) => !item.persisted) ||
     needsBenchmarkBackfill(state) ||
-    needsBonusSimplify(state);
+    needsBonusSimplify(state) ||
+    needsDailyRepair(state);
   useEffect(() => {
     if (needsMaterializing) actions.materializeToday().catch(console.error);
   }, [needsMaterializing, actions, state, today]);
@@ -90,7 +93,8 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
   const runningItem = [...plan.items, ...plan.bonuses].find((i) => i.activity.timer.running);
   // Reviews of bonus-pool problems stay scheduled (and counted in the planned time) but are listed with the
   // bonus section, so the core checklist only holds program work.
-  const isBonusReview = (i: PlanItem): boolean => isReviewType(i.activity.type) && isBonusProblem(i.activity.slug);
+  const promoted = new Set(state.activities.filter(isPromotedBonusActivity).map(a => a.slug));
+  const isBonusReview = (i: PlanItem): boolean => isReviewType(i.activity.type) && isBonusProblem(i.activity.slug) && !promoted.has(i.activity.slug);
   const coreItems = plan.items.filter((i) => !isBonusReview(i));
   const bonusReviews = plan.items.filter(isBonusReview);
   const nextItem =
@@ -100,10 +104,9 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
     bonusReviews.find((i) => i.activity.status === 'planned');
   const remaining = coreItems.filter(isOpen).length;
   const paceTone = plan.pace.delta > 0 ? 'good' : plan.pace.delta < 0 ? 'warn' : undefined;
-  const dayTitle =
-    plan.dayIndex <= PROGRAM_LENGTH_DAYS
-      ? `Day ${plan.dayIndex} of ${PROGRAM_LENGTH_DAYS}`
-      : `Day ${plan.dayIndex} (after the 60-day program)`;
+  const continuing = plan.dayIndex > PROGRAM_LENGTH_DAYS;
+  const month = Math.ceil(plan.dayIndex / 30);
+  const dayTitle = continuing ? `Day ${plan.dayIndex} · Month ${month}` : `Day ${plan.dayIndex} of ${PROGRAM_LENGTH_DAYS}`;
 
   const startNext = (item: PlanItem): void => {
     const id = item.activity.id;
@@ -139,13 +142,15 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
               value={formatMinutes(plan.plannedMinutes)}
               title={`Target ${formatMinutes(target)} · cap ${formatMinutes(plan.capMinutes)}`}
             />
-            <Stat
+            {continuing ? (
+              <Stat label="This block" value={`${plan.dayIndex - (month - 1) * 30}/30`} hint={`Days ${month * 30 - 29}–${month * 30}`} />
+            ) : <Stat
               label="Pace"
               value={plan.pace.label}
               hint={`${plan.pace.actual}/${plan.pace.due} new problems`}
               title={`${plan.pace.actual} program problems done; ${plan.pace.due} were due by the end of yesterday and ${plan.pace.expected - plan.pace.due} more are due today. Bonus problems do not count.`}
               {...(paceTone ? { tone: paceTone } : {})}
-            />
+            />}
             <Stat
               label="Streak"
               value={`${streak.current} ${streak.current === 1 ? 'day' : 'days'}`}
@@ -155,6 +160,16 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
           <ProgressBar value={loggedMin} max={target} done={loggedMin >= target} />
           <WorkedTotal totals={worked} />
         </Card>
+        {plan.dayIndex >= PROGRAM_LENGTH_DAYS ? (
+          <Card title={plan.dayIndex === PROGRAM_LENGTH_DAYS ? 'Your first 60 days' : 'Training focus'}>
+            <div className="stack-tight">
+              <p>{plan.dayIndex === PROGRAM_LENGTH_DAYS
+                ? 'Tomorrow starts Days 61–90. Your queue, reviews and streak continue without a reset.'
+                : 'Finish the original queue, then work through remaining free NeetCode problems. Older mastered problems return one at a time when there’s room.'}</p>
+              <div className="row"><a href="#/readiness">Check readiness</a><a href="#/calendar">View calendar</a></div>
+            </div>
+          </Card>
+        ) : null}
       </aside>
 
       <div className="today-main stack">
@@ -175,7 +190,7 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
         >
           {actionError ? <p className="error">{actionError}</p> : null}
           {coreItems.length === 0 ? (
-            <p className="muted">Nothing is scheduled today.</p>
+            <p className="muted">Nothing is scheduled today.{continuing && <> Try a <a href="#/practice">timed interview</a> or review your <a href="#/weekly">weekly focus</a>.</>}</p>
           ) : (
             <div className="stack-tight">
               {openItems.length > 0 ? (
@@ -197,17 +212,16 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
           )}
         </Card>
 
+        <DailyCard state={state} now={now} actions={actions} />
+
         <BonusOffers
           plan={plan}
-          targetMinutes={target}
           now={now}
           actions={actions}
           budgets={budgets}
           reviews={bonusReviews}
           history={state.activities}
         />
-
-        <DailyCard state={state} now={now} actions={actions} />
 
         {plan.missedBenchmarks.length > 0 ? (
           <Card title={`Missed benchmarks (${plan.missedBenchmarks.length})`}>

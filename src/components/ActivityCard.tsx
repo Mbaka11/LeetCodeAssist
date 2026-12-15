@@ -3,6 +3,7 @@ import { estimatedMinutes, isReviewType } from '../core/activities';
 import { addDays, trainingDateFromTimestamp } from '../core/dates';
 import { elapsedMs, formatElapsed } from '../core/timer';
 import type { Activity, BudgetOverrides } from '../core/types';
+import { isLongReview, isPromotedBonusActivity } from '../core/training';
 import { isBonusProblem } from '../data/bonus';
 import { getProblem, problemUrl } from '../data/neetcode150';
 import type { AppActions } from '../lib/actions';
@@ -76,7 +77,7 @@ export function ActivityCard({
   const open = activity.status === 'planned' || inProgress;
   // A bonus-pool problem is extra work outside the program: it is labelled and can only be skipped (it
   // returns to the pool).
-  const bonus = variant === 'bonus' || (activity.type === 'new' && isBonusProblem(activity.slug));
+  const bonus = variant === 'bonus' || (activity.type === 'new' && isBonusProblem(activity.slug) && !isPromotedBonusActivity(activity));
   // New problems are postponed (back in the queue, never dropped); planned reviews are moved to another
   // day; benchmarks, optional practice and bonus problems can only be skipped.
   const postponable = activity.type === 'new' && !activity.extra && !isBonusProblem(activity.slug);
@@ -140,6 +141,7 @@ export function ActivityCard({
       <div className={`activity-head${!compact && !grouped ? ' has-leetcode-link' : ''}`}>
         {grouped && !focused ? <span className="muted attempt-number">#{attemptNumber}</span> : null}
         <Badge tone={activity.type}>{ACTIVITY_LABELS[activity.type]}</Badge>
+        {!focused && isLongReview(activity) ? <Badge>Long-term review</Badge> : null}
         {!focused && bonus ? <Badge tone="warn">Bonus</Badge> : null}
         {!focused && bonus && open && !inOptionalSection ? <Badge>Optional</Badge> : null}
         {!focused && activity.extra && !bonus ? <Badge>Extra practice</Badge> : null}
@@ -310,11 +312,13 @@ export function ActivityCard({
               }
             : {})}
           onCancel={() => setFinishing(false)}
-          onSubmit={(outcome, totalMs, completedDate) => {
+          onSubmit={(outcome, totalMs, completedDate, mistakeTags) => {
             setError(null);
             setSubmitting(true);
-            actions.completeActivity(activity.id, outcome, totalMs, completedDate)
-              .then(
+            const completion = mistakeTags && mistakeTags.length > 0
+              ? actions.completeActivity(activity.id, outcome, totalMs, completedDate, mistakeTags)
+              : actions.completeActivity(activity.id, outcome, totalMs, completedDate);
+            completion.then(
                 () => setFinishing(false),
                 (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
               )

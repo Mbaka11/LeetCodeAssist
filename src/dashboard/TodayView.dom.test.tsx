@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { trainingDateFromTimestamp } from '../core/dates';
+import { addDays, trainingDateFromTimestamp } from '../core/dates';
 import { defaultState } from '../core/state';
 import type { AppState } from '../core/types';
 import { isBonusProblem } from '../data/bonus';
@@ -23,6 +23,18 @@ const today = (): string => trainingDateFromTimestamp(Date.now());
 const offers = (container: HTMLElement): HTMLElement[] => [...container.querySelectorAll<HTMLElement>('.bonus-offer')];
 const slugsOf = (state: AppState): string[] =>
   state.activities.filter((a) => a.type === 'new' && isBonusProblem(a.slug)).map((a) => a.slug);
+
+describe('Today continuation', () => {
+  it.each([60, 61, 90, 91, 121])('keeps the original start date on day %i', async (day) => {
+    const start = addDays(today(), 1 - day);
+    const { mock, store, actions } = createTestApp(defaultState(start));
+    render(<Harness store={store} actions={actions} />);
+    const title = day === 60 ? 'Day 60 of 60' : `Day ${day} · Month ${Math.ceil(day / 30)}`;
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Check readiness' }).getAttribute('href')).toBe('#/readiness');
+    await waitFor(() => expect((mock.data[STORAGE_KEY] as AppState).settings.startDate).toBe(start));
+  });
+});
 
 describe('TodayView bonus offers (DOM)', () => {
   it('persists exactly two offers, starts one with a timer and replenishes it after finishing', async () => {

@@ -18,12 +18,53 @@ import { postponeInQueue, programQueue } from '../core/queue';
 import { applyOutcome, backfillBenchmarkReviews, scheduleReview, simplifyBonusReviews } from '../core/reviews';
 import { MAX_HINTS, validateState } from '../core/state';
 import { pauseTimer, resumeTimer, startTimer } from '../core/timer';
-import type { Activity, AppState, Difficulty, Note, Outcome, ReviewType, Settings } from '../core/types';
+import { MISTAKE_TAGS } from '../core/types';
+import type { Activity, AppState, Difficulty, MistakeTag, Note, Outcome, ReviewType, Settings } from '../core/types';
 
 /** Persists the activities of today's plan (new problems, benchmarks, bonus) so timers can persist. */
 export function materializeToday(state: AppState, now: number): AppState {
-  const backfilled = simplifyBonusReviews(backfillBenchmarkReviews(state));
+  const backfilled = simplifyBonusReviews(backfillBenchmarkReviews(repairDailyActivities(state)));
   return materializePlan(backfilled, planDay(backfilled, trainingDateFromTimestamp(now)));
+}
+
+/** Slugs of daily attempts saved before activities were flagged `daily`: outside every catalog, started as extra practice. */
+function unflaggedDailySlugs(state: AppState): Set<string> {
+  const slugs = new Set<string>();
+  for (const a of state.activities) {
+    if (a.type === 'new' && a.extra && !a.daily && !getCatalogProblem(a.slug)) slugs.add(a.slug);
+  }
+  return slugs;
+}
+
+export function needsDailyRepair(state: AppState): boolean {
+  const slugs = unflaggedDailySlugs(state);
+  return slugs.size > 0 && state.activities.some((a) => slugs.has(a.slug) && !a.daily);
+}
+
+/**
+ * Moves the attempts of a daily saved by an earlier build (0.19.0 / 0.19.1: they were plain extra practice and the
+ * redo a normal review) into the daily card: every activity of the problem gets the `daily` flag.
+ */
+export function repairDailyActivities(state: AppState): AppState {
+  if (!needsDailyRepair(state)) return state;
+  const slugs = unflaggedDailySlugs(state);
+  const known = state.extraProblems ?? {};
+  const orphans = [...slugs].filter((slug) => known[slug] === undefined);
+  const withInfo = orphans.length === 0 ? state : validateState({
+    ...state,
+    extraProblems: {
+      ...known,
+      ...Object.fromEntries(orphans.map((slug) => {
+        const first = state.activities.find((a) => a.slug === slug)!;
+        const title = slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        return [slug, { title, difficulty: 'Medium' as const, tags: [], source: 'daily' as const, date: first.createdAt }];
+      })),
+    },
+  });
+  return {
+    ...withInfo,
+    activities: withInfo.activities.map((a) => (slugs.has(a.slug) && !a.daily ? { ...a, daily: true, extra: true } : a)),
+  };
 }
 
 function requireOpen(state: AppState, id: string): Activity {
@@ -74,6 +115,8 @@ export interface CompletionInput {
   totalMs?: number;
   /** Optional expected training date (race guard). Cannot override the automatic 04:00 rule. */
   completedDate?: string;
+  /** Optional fixed-vocabulary mistake tags selected in the finish form. */
+  mistakeTags?: readonly MistakeTag[];
 }
 
 export function completeActivity(
@@ -87,13 +130,21 @@ export function completeActivity(
   if (input.completedDate !== undefined && input.completedDate !== completedDate) {
     throw new Error('The training day changed at 04:00. Please save again; dates are assigned automatically.');
   }
+  const mistakeTags = input.mistakeTags === undefined ? undefined : [...new Set(input.mistakeTags)];
+  if (mistakeTags?.some((tag) => !(MISTAKE_TAGS as readonly string[]).includes(tag))) {
+    throw new Error('Unknown mistake tag');
+  }
   const completed = applyOutcome(state, id, {
     outcome: input.outcome,
     completedDate,
     now,
     ...(input.totalMs !== undefined ? { totalMs: input.totalMs } : {}),
   });
-  return updateActivity(completed, id, (a) => ({ ...a, completedAtMs: now }));
+  return updateActivity(completed, id, (a) => ({
+    ...a,
+    completedAtMs: now,
+    ...(mistakeTags && mistakeTags.length > 0 ? { mistakeTags } : {}),
+  }));
 }
 
 /**
@@ -286,7 +337,7 @@ export interface DailyInput {
  */
 export function startDaily(state: AppState, daily: DailyInput, now: number): { state: AppState; activityId: string } {
   let next = state;
-  if (!getCatalogProblem(daily.slug) && state.extraProblems?.[daily.slug] === undefined) {
+  if (!getCatalogProblem(daily.slug)) {
     next = validateState({
       ...state,
       extraProblems: {
@@ -295,7 +346,21 @@ export function startDaily(state: AppState, daily: DailyInput, now: number): { s
       },
     });
   }
-  return startExtraPractice(next, daily.slug, now);
+  if (getCatalogProblem(daily.slug)) return startExtraPractice(next, daily.slug, now);
+  // Outside the NeetCode 150: a daily attempt, kept out of Today's activities (it shows in the daily card).
+  const today = trainingDateFromTimestamp(now);
+  const open = next.activities.find((a) => a.daily && a.slug === daily.slug && a.status === 'in_progress');
+  if (open) return { state: next, activityId: open.id };
+  const repeated = next.activities.some((a) => a.daily && a.slug === daily.slug && a.type === 'new' && a.status === 'done');
+  const activity = createActivity(next.activities, {
+    type: repeated ? 'rebuild' : 'new',
+    slug: daily.slug,
+    dueDate: today,
+    createdAt: today,
+    daily: true,
+  });
+  const withActivity = { ...next, activities: [...next.activities, activity] };
+  return { state: startActivity(withActivity, activity.id, now), activityId: activity.id };
 }
 
 export interface NoteFields {

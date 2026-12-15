@@ -14,6 +14,10 @@ import { SettingsView } from './SettingsView';
 import { SetupView } from './SetupView';
 import { TodayView } from './TodayView';
 import { WeeklyView } from './WeeklyView';
+import { ReadinessView } from './ReadinessView';
+import { trainingDateFromTimestamp } from '../core/dates';
+import { useNow } from '../lib/useNow';
+import type { AppState } from '../core/types';
 import { PracticeView } from './PracticeView';
 
 /** Logs and the Calendar need more width than the default page column. */
@@ -32,6 +36,10 @@ function useHashRoute(): Route {
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
   return route;
+}
+
+function ReadinessPage({ state }: { state: AppState }) {
+  return <ReadinessView state={state} today={trainingDateFromTimestamp(useNow(30_000))} />;
 }
 
 export function App() {
@@ -71,6 +79,7 @@ export function App() {
         {route.view === 'roadmap' ? <RoadmapView state={state} actions={actions} /> : null}
         {route.view === 'logs' ? <LogsView state={state} actions={actions} /> : null}
         {route.view === 'weekly' ? <WeeklyView state={state} /> : null}
+        {route.view === 'readiness' ? <ReadinessPage state={state} /> : null}
         {route.view === 'practice' ? <PracticeView state={state} actions={actions} /> : null}
         {route.view === 'problem' ? (
           <ProblemView key={route.slug} slug={route.slug} state={state} actions={actions} />

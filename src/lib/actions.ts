@@ -1,6 +1,6 @@
 import { addDays, isValidDateString, localDateFromTimestamp } from '../core/dates';
 import { deserializeState, defaultState, validateState } from '../core/state';
-import type { Outcome, Settings, SavedRoadmapFilter } from '../core/types';
+import type { MistakeTag, Outcome, Settings, SavedRoadmapFilter } from '../core/types';
 import type { DrillSessionRecord, InterviewPrep, SimulationRecord } from '../core/practiceTypes';
 import { confirmResultCorrection, type ResultEdit } from '../core/resultCorrection';
 import { readLeetCodeSettingsSection } from './backupFile';
@@ -23,7 +23,7 @@ export interface AppActions {
   resume(id: string): Promise<void>;
   markApproachFound(id: string): Promise<void>;
   /** Saves on the automatic 04:00 training date; optional completedDate is a race guard, not a date override. */
-  completeActivity(id: string, outcome: Outcome, totalMs?: number, completedDate?: string): Promise<void>;
+  completeActivity(id: string, outcome: Outcome, totalMs?: number, completedDate?: string, mistakeTags?: readonly MistakeTag[]): Promise<void>;
   /** Apply only a confirmed, current preview of a saved-result correction. */
   correctResult(id: string, edit: ResultEdit, fingerprint: string): Promise<void>;
   skip(id: string): Promise<void>;
@@ -67,12 +67,13 @@ export function createActions(store: AppStore, now: Clock = Date.now): AppAction
     pause: (id) => store.update((s) => commands.pauseActivity(s, id, now())),
     resume: (id) => store.update((s) => commands.resumeActivity(s, id, now())),
     markApproachFound: (id) => store.update((s) => commands.recordApproachFound(s, id, now())),
-    completeActivity: (id, outcome, totalMs, completedDate) =>
+    completeActivity: (id, outcome, totalMs, completedDate, mistakeTags) =>
       store.update((s) =>
         commands.completeActivity(s, id, {
           outcome,
           ...(totalMs !== undefined ? { totalMs } : {}),
           ...(completedDate !== undefined ? { completedDate } : {}),
+          ...(mistakeTags !== undefined ? { mistakeTags } : {}),
         }, now()),
       ),
     correctResult: (id, edit, fingerprint) => store.update((s) => confirmResultCorrection(s, id, edit, fingerprint, now())),

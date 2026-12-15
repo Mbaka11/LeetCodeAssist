@@ -1,5 +1,7 @@
 /** Day-by-day view of the program for the Calendar (SPEC §6): planned, done and carried work per day. */
+import { isPromotedBonusActivity } from './training';
 import { isBonusProblem } from '../data/bonus';
+import { COMPANIES } from '../data/companies';
 import {
   BENCHMARKS,
   NEW_PROBLEMS_PER_DAY,
@@ -44,12 +46,21 @@ export interface CalendarEntry {
   bonus?: boolean;
 }
 
+export interface CalendarAppointment {
+  id: string;
+  kind: 'interview';
+  title: string;
+  date: string;
+  /** Existing Practice route; appointments never create or save a session. */
+  href: '#/practice';
+}
+
 export interface CalendarDay {
   date: string;
   /** 1-based program day. */
   dayIndex: number;
   kind: 'past' | 'today' | 'future';
-  /** Beyond day 60: only listed when it has reviews (or is today). */
+  /** Beyond day 60. Kept for callers that distinguish program work from later reviews. */
   overflow: boolean;
   isConsolidation: boolean;
   isBenchmark: boolean;
@@ -73,6 +84,8 @@ export interface CalendarDay {
   /** At least 80% of the day's core activities are done (see `isPlanDone`). Never on future days. */
   planDone: boolean;
   entries: CalendarEntry[];
+  /** Read-only links to voluntary Practice sessions; never part of the activity plan. */
+  appointments: readonly CalendarAppointment[];
 }
 
 interface Draft {
@@ -102,7 +115,7 @@ function entryOf(a: Activity, state: EntryState, budgets: BudgetOverrides | unde
       !a.extra &&
       !isBonusProblem(a.slug) &&
       (a.status === 'planned' || a.status === 'in_progress'),
-    ...(a.type === 'new' && isBonusProblem(a.slug) ? { bonus: true } : {}),
+    ...(isBonusActivity(a) ? { bonus: true } : {}),
   };
 }
 
@@ -131,7 +144,7 @@ function stateOnDate(
 
 /** A bonus-pool problem: optional work offered by the planner (see `DayPlan.bonuses`), never debt. */
 function isBonusActivity(a: Activity): boolean {
-  return a.type === 'new' && isBonusProblem(a.slug);
+  return a.type === 'new' && isBonusProblem(a.slug) && !isPromotedBonusActivity(a);
 }
 
 /**
@@ -152,7 +165,7 @@ function bonusEntryState(a: Activity, date: string, today: string): EntryState |
  */
 function overflowBonusIds(state: AppState, date: string): Set<string> {
   const queued = state.activities.filter(
-    (a) => a.type === 'new' && !a.extra && a.dueDate === date && !isBonusProblem(a.slug),
+    (a) => a.type === 'new' && !a.extra && a.dueDate === date && !isBonusActivity(a),
   );
   const committed = queued.filter((a) => a.status !== 'planned' && !a.postponed).length;
   const unstarted = queued.filter((a) => a.status === 'planned');
@@ -296,7 +309,44 @@ function draftsAfterToday(state: AppState, date: string, index: number): Draft[]
   return entries.map((entry) => ({ entry, planned: true, core: false }));
 }
 
-function buildDay(state: AppState, date: string, today: string): CalendarDay {
+const FIRST_POST_PROGRAM_DAY = PROGRAM_LENGTH_DAYS + 1;
+const CALENDAR_BLOCK_DAYS = 30;
+
+/** The 30-day block containing a post-program day. Day 61 starts the first rolling block. */
+export function calendarBlock(day: number): { start: number; end: number } {
+  if (day <= PROGRAM_LENGTH_DAYS) return { start: 1, end: PROGRAM_LENGTH_DAYS };
+  const start = FIRST_POST_PROGRAM_DAY + Math.floor((day - FIRST_POST_PROGRAM_DAY) / CALENDAR_BLOCK_DAYS) * CALENDAR_BLOCK_DAYS;
+  return { start, end: start + CALENDAR_BLOCK_DAYS - 1 };
+}
+
+/** Read-only weekly Practice links after the original program, optionally ending at the prep date. */
+export function calendarAppointments(state: AppState, throughDay: number): CalendarAppointment[] {
+  const prepDay = state.interviewPrep ? dayIndex(state.settings.startDate, state.interviewPrep.date) : undefined;
+  const lastDay = Math.min(throughDay, prepDay ?? throughDay);
+  if (lastDay < FIRST_POST_PROGRAM_DAY) return [];
+  const company = state.interviewPrep?.companyId;
+  const title = company
+    ? `${COMPANIES.find((item) => item.id === company)?.name ?? company} interview simulation`
+    : 'Weekly interview simulation';
+  const appointments: CalendarAppointment[] = [];
+  for (let day = FIRST_POST_PROGRAM_DAY; day <= lastDay; day += 7) {
+    appointments.push({
+      id: `interview:${day}`,
+      kind: 'interview',
+      title,
+      date: dateFromDayIndex(state.settings.startDate, day),
+      href: '#/practice',
+    });
+  }
+  return appointments;
+}
+
+function buildDay(
+  state: AppState,
+  date: string,
+  today: string,
+  appointments: readonly CalendarAppointment[] = [],
+): CalendarDay {
   const index = dayIndex(state.settings.startDate, date);
   const kind = date < today ? 'past' : date === today ? 'today' : 'future';
   const drafts =
@@ -325,22 +375,21 @@ function buildDay(state: AppState, date: string, today: string): CalendarDay {
     coreDoneCount,
     planDone: isPlanDone(coreDoneCount, core.length),
     entries: drafts.map((d) => d.entry),
+    appointments,
   };
 }
 
 /**
- * Days 1-60 of the program, then the later days that have reviews (planned or done) and today when
- * it is past day 60. Before the start date every program day is in the future.
+ * Days 1-60 are retained permanently. After day 60, show complete rolling 30-day blocks: the next block is
+ * days 61-90, then 91-120, and so on. Scheduled activity dates can extend the visible range to their block.
  */
 export function calendarDays(state: AppState, today: string): CalendarDay[] {
   const start = state.settings.startDate;
-  const dates: string[] = [];
-  for (let i = 1; i <= PROGRAM_LENGTH_DAYS; i += 1) dates.push(dateFromDayIndex(start, i));
-
-  const lastProgramDate = dateFromDayIndex(start, PROGRAM_LENGTH_DAYS);
-  const overflow = new Set<string>();
+  let lastDay = calendarBlock(FIRST_POST_PROGRAM_DAY).end;
   const consider = (date: string | undefined): void => {
-    if (date !== undefined && compareDates(date, lastProgramDate) > 0) overflow.add(date);
+    if (date === undefined) return;
+    const index = dayIndex(start, date);
+    if (index > lastDay) lastDay = index;
   };
   for (const a of state.activities) {
     if (a.extra && a.status === 'planned') continue;
@@ -356,9 +405,19 @@ export function calendarDays(state: AppState, today: string): CalendarDay[] {
     }
   }
   consider(today);
-  dates.push(...[...overflow].sort());
+  if (state.interviewPrep) consider(state.interviewPrep.date);
+  lastDay = calendarBlock(lastDay).end;
 
-  return dates.map((date) => buildDay(state, date, today));
+  const appointments = calendarAppointments(state, lastDay);
+  const byDate = new Map<string, CalendarAppointment[]>();
+  for (const appointment of appointments) {
+    const list = byDate.get(appointment.date) ?? [];
+    list.push(appointment);
+    byDate.set(appointment.date, list);
+  }
+  const dates: string[] = [];
+  for (let i = 1; i <= lastDay; i += 1) dates.push(dateFromDayIndex(start, i));
+  return dates.map((date) => buildDay(state, date, today, byDate.get(date)));
 }
 
 export interface ProgramProgress {

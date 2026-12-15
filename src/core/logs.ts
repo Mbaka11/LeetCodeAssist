@@ -3,7 +3,8 @@ import { isBonusProblem } from '../data/bonus';
 import { getProblem } from '../data/neetcode150';
 import { estimatedMinutes, isReviewType } from './activities';
 import { dayIndex } from './dates';
-import type { Activity, ActivityType, AppState, Difficulty, Outcome } from './types';
+import { countMistakeTags, type MistakeTagCounts } from './mistakes';
+import type { Activity, ActivityType, AppState, Difficulty, MistakeTag, Outcome } from './types';
 
 /**
  * `replaced` is a scheduled review the app retired itself (its schedule was recalculated after a late, early or
@@ -36,6 +37,7 @@ export interface LogRow {
   deltaMinutes?: number;
   outcome?: Outcome;
   hintsUsed: number;
+  mistakeTags?: MistakeTag[];
   status: LogStatus;
 }
 
@@ -53,6 +55,8 @@ export interface LogFilters {
   month?: string;
   /** Replaced reviews are hidden unless this is true. */
   showReplaced?: boolean;
+  /** Rows with this optional journal tag. */
+  mistakeTag?: MistakeTag;
 }
 
 export interface LogSummary {
@@ -68,6 +72,8 @@ export interface LogSummary {
   averageDeltaMinutes: number | null;
   /** Share (0-1) of the done rows with outcome `solo`; null without done rows. */
   soloRate: number | null;
+  /** Counts of optional mistake-journal tags in the filtered rows. */
+  mistakeTags: MistakeTagCounts;
 }
 
 function statusOf(activity: Activity, replaced: ReadonlySet<string>): LogStatus {
@@ -110,6 +116,7 @@ function rowOf(state: AppState, activity: Activity, replaced: ReadonlySet<string
     budgetMinutes,
     ...(activity.outcome ? { outcome: activity.outcome } : {}),
     hintsUsed: activity.hintsUsed ?? 0,
+    ...(activity.mistakeTags && activity.mistakeTags.length > 0 ? { mistakeTags: [...activity.mistakeTags] } : {}),
     status: statusOf(activity, replaced),
   };
 }
@@ -135,6 +142,7 @@ export function filterLogRows(rows: readonly LogRow[], filters: LogFilters): Log
       (!filters.difficulty || row.difficulty === filters.difficulty) &&
       (!filters.outcome || row.outcome === filters.outcome) &&
       (!filters.category || row.category === filters.category) &&
+      (!filters.mistakeTag || row.mistakeTags?.includes(filters.mistakeTag) === true) &&
       (!filters.from || row.date >= filters.from) &&
       (!filters.to || row.date <= filters.to) &&
       (search === '' || row.title.toLowerCase().includes(search)),
@@ -155,6 +163,7 @@ export function summarizeLogRows(rows: readonly LogRow[]): LogSummary {
     averageBudgetMinutes: hasDone ? totalBudget / done.length : null,
     averageDeltaMinutes: hasDone ? (totalMinutes - totalBudget) / done.length : null,
     soloRate: hasDone ? solo / done.length : null,
+    mistakeTags: countMistakeTags(done),
   };
 }
 
@@ -172,6 +181,7 @@ export const CSV_HEADER = [
   'delta_min',
   'outcome',
   'hints_used',
+  'mistake_tags',
   'status',
 ] as const;
 
@@ -198,6 +208,7 @@ export function logRowsToCsv(rows: readonly LogRow[]): string {
       row.deltaMinutes,
       row.outcome,
       row.hintsUsed,
+      row.mistakeTags?.join('|'),
       row.status,
     ]
       .map(csvField)

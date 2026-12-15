@@ -1,6 +1,6 @@
 # LeetCode Assist
 
-A Chrome extension (Manifest V3) that runs a **60-day LeetCode bootcamp** on the
+A Chrome extension (Manifest V3) that starts with a **60-day LeetCode bootcamp** on the
 **NeetCode 150** roadmap. Open it and it tells you exactly what to do today: new problems,
 spaced reviews and how long each should take. It reminds you with notifications, sits next to
 LeetCode in a side panel, and tracks progress, timing and notes. Everything stays in your
@@ -13,13 +13,15 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product and technical spec.
 > only facts about problems (title, difficulty, category, link) and never copies explanations
 > or solutions.
 
-## Screenshots
+## Continuing past Day 60
 
-_Screenshots will be added here._
+Keep the same start date and Chrome extension installation. No reset or import is needed. Before updating, export a JSON backup in Settings. The original 60-day pace and retrospectives stay separate from the continuing calendar.
 
-| Dashboard (Today) | Calendar | Roadmap | Side panel |
-|---|---|---|---|
-| _placeholder_ | _placeholder_ | _placeholder_ | _placeholder_ |
+- **Today** continues in 30-day blocks (61–90, 91–120, …). Finish the original queue first. Remaining free NeetCode pool problems then become regular work, prioritizing weaker categories and related practice. Existing optional offers stay optional. Once the catalog is exhausted, reviews and Practice continue; the extension does not invent new problems.
+- **Retention:** from Day 61, mastered problems are eligible for blind checks 45, 90 and 180 days after first learning. The planner adds at most one within budget per day, using the latest elapsed milestone for late returns. A failed check leads back to reinforcement.
+- **Calendar** links weekly to optional interview simulations, starting Day 61 and stopping at a configured interview date. Open Practice to select and run the mock; appointments never start timers or create debt.
+- **Readiness** compares first attempts, repeats, category results, related problems and long-term recall. Counts describe logged work, not hiring predictions.
+- **Mistake journal:** optionally tag a result when finishing, filter by tag in Logs, and see the most common tag in Weekly review.
 
 ## The method
 
@@ -91,7 +93,7 @@ are counted from the day the `new` activity was actually completed.
 | `resolve` | done + 7 days | Interview conditions: blank editor and a timer, no notes, no hints. | 15 / 25 / 30 |
 | `blind` | done + 21 days | Solve with the category hidden. Solved alone means **mastered**. | 15 / 20 / 25 |
 | `retry` | the day after a failed review | Targeted redo. | 10 / 15 / 18 |
-| `benchmark` | days 1, 15, 30 | Timed, unseen Easy + Medium. | 30 per problem (60) |
+| `benchmark` | days 1, 15, 30, 45, 60 | Easy + Medium, then Medium + Hard on days 45 and 60. | 30 per problem (60) |
 
 Budgets depend on the problem's difficulty. These are the defaults; you can change every cell in
 **Settings → Time budgets** (whole minutes, 1–180, with a *Reset to defaults* button). The plan, the
