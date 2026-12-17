@@ -10,14 +10,14 @@ import {
   markApproachFound,
   updateActivity,
 } from '../core/activities';
-import { addDays, compareDates, isValidDateString, localDateFromTimestamp, trainingDateFromTimestamp } from '../core/dates';
+import { addDays, compareDates, diffDays, isValidDateString, localDateFromTimestamp, trainingDateFromTimestamp } from '../core/dates';
 import { materializePlan, planDay } from '../core/planner';
 import { isBonusProblem } from '../data/bonus';
 import { getCatalogProblem, getProblem } from '../data/neetcode150';
 import { postponeInQueue, programQueue } from '../core/queue';
 import { applyOutcome, backfillBenchmarkReviews, scheduleReview, simplifyBonusReviews } from '../core/reviews';
 import { MAX_HINTS, validateState } from '../core/state';
-import { pauseTimer, resumeTimer, startTimer } from '../core/timer';
+import { createTimer, pauseTimer, resumeTimer, startTimer } from '../core/timer';
 import { MISTAKE_TAGS } from '../core/types';
 import type { Activity, AppState, Difficulty, MistakeTag, Note, Outcome, ReviewType, Settings } from '../core/types';
 
@@ -392,6 +392,58 @@ export function toggleChecked(state: AppState, slug: string): AppState {
 }
 
 /** Applies a settings change; throws `StateValidationError` when the result is invalid. */
+/** True while the bootcamp is paused on `today`. */
+export function isPaused(settings: Settings, today: string): boolean {
+  return settings.pausedUntil !== undefined && compareDates(today, settings.pausedUntil) < 0;
+}
+
+/**
+ * Pauses the bootcamp from today until `until` (the first training day back). The program does not fall behind:
+ * `startDate` and every planned (or started) activity move forward by the paused days, so program day N is still day N
+ * when you return. Started attempts restart from scratch; the optional LeetCode daily is untouched.
+ */
+export function pauseProgram(state: AppState, now: number, until: string): AppState {
+  const today = trainingDateFromTimestamp(now);
+  if (!isValidDateString(until) || compareDates(until, today) <= 0) {
+    throw new Error('Choose a return date after today.');
+  }
+  if (isPaused(state.settings, today)) throw new Error('The bootcamp is already paused. Resume it first to change the date.');
+  const days = diffDays(today, until);
+  const activities = state.activities.map((a): Activity => {
+    if (a.daily) return a;
+    if (a.status === 'in_progress') {
+      const { approachMs: _approach, hintsUsed: _hints, ...rest } = a;
+      return { ...rest, status: 'planned', timer: createTimer(), dueDate: until };
+    }
+    if (a.status === 'planned' && compareDates(a.dueDate, today) >= 0) return { ...a, dueDate: addDays(a.dueDate, days) };
+    return a;
+  });
+  return validateState({
+    ...state,
+    activities,
+    settings: { ...state.settings, startDate: addDays(state.settings.startDate, days), pausedUntil: until },
+  });
+}
+
+/** Ends the pause now: undoes the unused part of the shift so the program restarts today. */
+export function resumeProgram(state: AppState, now: number): AppState {
+  const today = trainingDateFromTimestamp(now);
+  const { pausedUntil, ...rest } = state.settings;
+  if (pausedUntil === undefined) return state;
+  const remaining = Math.max(0, diffDays(today, pausedUntil));
+  const activities = remaining === 0
+    ? state.activities
+    : state.activities.map((a): Activity =>
+      !a.daily && a.status === 'planned' && compareDates(a.dueDate, pausedUntil) >= 0
+        ? { ...a, dueDate: addDays(a.dueDate, -remaining) }
+        : a);
+  return validateState({
+    ...state,
+    activities,
+    settings: { ...rest, startDate: addDays(rest.startDate, -remaining) },
+  });
+}
+
 export function updateSettings(state: AppState, change: Partial<Settings>): AppState {
   return validateState({ ...state, settings: { ...state.settings, ...change } });
 }

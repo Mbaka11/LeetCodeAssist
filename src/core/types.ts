@@ -139,6 +139,12 @@ export interface Note {
 export interface Settings {
   /** Local calendar date of program day 1, YYYY-MM-DD. */
   startDate: string;
+  /**
+   * The bootcamp is paused until this date (YYYY-MM-DD, the first training day back). While today is earlier the
+   * planner plans nothing. Pausing already moved `startDate` and the planned work forward by the paused days, so the
+   * program picks up on the same day it stopped. Absent means not paused.
+   */
+  pausedUntil?: string;
   dailyTargetMin: number;
   dailyCapMin: number;
   /** "HH:MM", 24h. */

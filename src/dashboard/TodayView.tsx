@@ -9,9 +9,9 @@ import { ProgressBar } from '../components/ProgressBar';
 import { Stat } from '../components/Stat';
 import { WorkedTotal } from '../components/WorkedTotal';
 import { isReviewType } from '../core/activities';
-import { diffDays, trainingDateFromTimestamp, trainingDayStart } from '../core/dates';
+import { dayIndex, diffDays, trainingDateFromTimestamp, trainingDayStart } from '../core/dates';
 import { planDay, type PlanItem } from '../core/planner';
-import { needsDailyRepair } from '../lib/commands';
+import { isPaused, needsDailyRepair } from '../lib/commands';
 import { needsBenchmarkBackfill, needsBonusSimplify } from '../core/reviews';
 import { computeStreak, dailyTargetMinutes } from '../core/state';
 import { elapsedMs } from '../core/timer';
@@ -59,6 +59,28 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
   useEffect(() => {
     if (needsMaterializing) actions.materializeToday().catch(console.error);
   }, [needsMaterializing, actions, state, today]);
+
+  if (isPaused(state.settings, today)) {
+    return (
+      <div className="stack narrow-left">
+        <Card title="Bootcamp paused">
+          <p>
+            Paused until <strong>{formatDate(state.settings.pausedUntil!)}</strong>. No plan, no reviews, nothing
+            falls behind: Day {dayIndex(state.settings.startDate, state.settings.pausedUntil!)} restarts then. Your
+            streak only needs the LeetCode daily below.
+          </p>
+          <div className="row">
+            <Button variant="primary" onClick={() => report(actions.resumeProgram())}>
+              Resume today
+            </Button>
+            <a href="#/practice">Free practice</a>
+          </div>
+          {actionError ? <p className="error">{actionError}</p> : null}
+        </Card>
+        <DailyCard state={state} now={now} actions={actions} />
+      </div>
+    );
+  }
 
   if (plan.dayIndex < 1) {
     const daysLeft = diffDays(today, state.settings.startDate);

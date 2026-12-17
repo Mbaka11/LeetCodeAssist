@@ -18,7 +18,7 @@ const appStateFields: Record<Exclude<keyof AppState, 'version'>, true> = {
 const settingsFields: Record<keyof Settings, true> = {
   startDate: true, dailyTargetMin: true, dailyCapMin: true, morningNotify: true, eveningNotify: true, language: true,
   roadmapView: true, roadmapCatalog: true, roadmapDetail: true, roadmapGroup: true, roadmapHideTechniques: true,
-  sidePanelFocus: true, eveningOnlyIfOpen: true, budgets: true,
+  sidePanelFocus: true, eveningOnlyIfOpen: true, budgets: true, pausedUntil: true,
 };
 
 const filters: RoadmapFilters = { search: '', category: '', difficulty: 'Hard', status: '', access: '', scope: '', technique: '', structure: '', company: '', favoritesOnly: false };
@@ -34,7 +34,7 @@ function fullState(): AppState {
   return validateState({
     ...base,
     settings: { ...base.settings, roadmapView: 'all', roadmapCatalog: 'blind75', roadmapDetail: 'detailed', roadmapGroup: 'company',
-      roadmapHideTechniques: true, sidePanelFocus: true, eveningOnlyIfOpen: false, budgets: { new: { Easy: 20 } } },
+      roadmapHideTechniques: true, sidePanelFocus: true, eveningOnlyIfOpen: false, budgets: { new: { Easy: 20 } }, pausedUntil: '2025-01-06' },
     activities: [activity],
     notes: { 'two-sum': { slug: 'two-sum', trigger: 'Pair', principle: 'Map', pitfall: 'Reuse', complexity: 'O(n)', updatedAt: '2025-01-02' } },
     problemStatus: { 'two-sum': 'learning' },

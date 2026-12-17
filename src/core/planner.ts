@@ -321,6 +321,8 @@ export function planDay(
     pace,
   };
   if (index < 1) return empty;
+  // Paused bootcamp: nothing is planned, nothing becomes overdue. Pausing already moved the work to the return date.
+  if (settings.pausedUntil !== undefined && compareDates(date, settings.pausedUntil) < 0) return empty;
 
   // 1. Reviews: mandatory (started or finished today) plus due/overdue planned ones.
   const reviewItems: PlanItem[] = [];

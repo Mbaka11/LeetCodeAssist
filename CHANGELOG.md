@@ -3,6 +3,11 @@
 All notable changes to LeetCode Assist. The stored data format (`version: 1`) is unchanged: all new
 fields are optional, so data saved by earlier versions keeps working.
 
+## 0.21.0
+
+- Pause the bootcamp (Settings > Pause the bootcamp): pick the first day back. Nothing is planned until then and the program moves forward by the paused days, so Day N restarts on the return date and you do not fall behind. Started attempts restart on that day. "Resume today" ends the pause early.
+- While paused, Today shows a pause card with the LeetCode daily, so the streak can go on.
+
 ## 0.20.0
 
 - Continue the same calendar in 30-day blocks after Day 60, with optional weekly interview appointments and no reset.

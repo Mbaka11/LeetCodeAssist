@@ -46,6 +46,10 @@ export interface AppActions {
   clearInterviewPrep(): Promise<void>;
   saveDrillSession(record: DrillSessionRecord): Promise<void>;
   updateSettings(change: Partial<Settings>): Promise<void>;
+  /** Pauses the bootcamp until `until` (first day back) and moves the program forward; see `commands.pauseProgram`. */
+  pauseProgram(until: string): Promise<void>;
+  /** Ends a pause today; see `commands.resumeProgram`. */
+  resumeProgram(): Promise<void>;
   /** Validates and replaces all data. Rejects with `StateValidationError` on invalid input. */
   importJson(raw: string): Promise<void>;
   exportJson(): Promise<string>;
@@ -128,6 +132,8 @@ export function createActions(store: AppStore, now: Clock = Date.now): AppAction
       return validateState({ ...s, drillSessions: { ...s.drillSessions, [record.id]: record } });
     }),
     updateSettings: (change) => store.update((s) => commands.updateSettings(s, change)),
+    pauseProgram: (until) => store.update((s) => commands.pauseProgram(s, now(), until)),
+    resumeProgram: () => store.update((s) => commands.resumeProgram(s, now())),
     importJson: async (raw) => {
       // A malformed LeetCode settings section refuses the whole import before anything is changed.
       readLeetCodeSettingsSection(raw);

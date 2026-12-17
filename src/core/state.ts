@@ -179,6 +179,7 @@ function validateSettings(value: unknown): Settings {
     eveningNotify: asString(o.eveningNotify, 'settings.eveningNotify'),
     language: asOneOf(o.language, ['python'], 'settings.language'),
   };
+  if (o.pausedUntil !== undefined) settings.pausedUntil = asDate(o.pausedUntil, 'settings.pausedUntil');
   if (o.roadmapView !== undefined) {
     settings.roadmapView = asOneOf(o.roadmapView, ROADMAP_VIEWS, 'settings.roadmapView');
   }
