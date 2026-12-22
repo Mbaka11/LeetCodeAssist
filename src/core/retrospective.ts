@@ -121,9 +121,9 @@ function resultOf(state: AppState, slug: string): BenchmarkResult {
 /** The retrospective of `phase` as seen on training day `today`. */
 export function programRetrospective(state: AppState, phase: RetrospectivePhase, today: string): Retrospective {
   const start = state.settings.startDate;
-  const startDate = dateFromDayIndex(start, phase.fromDay);
-  const endDate = dateFromDayIndex(start, phase.toDay);
-  const todayIndex = dayIndex(start, today);
+  const startDate = dateFromDayIndex(start, phase.fromDay, state.settings.breaks);
+  const endDate = dateFromDayIndex(start, phase.toDay, state.settings.breaks);
+  const todayIndex = dayIndex(start, today, state.settings.breaks);
 
   const calendar = calendarDays(state, today).filter(
     (d) => d.dayIndex >= phase.fromDay && d.dayIndex <= phase.toDay && d.kind !== 'future',
@@ -184,7 +184,7 @@ export function programRetrospective(state: AppState, phase: RetrospectivePhase,
 
   const benchmarks: BenchmarkStat[] = BENCHMARKS.filter((b) => b.day >= phase.fromDay && b.day <= phase.toDay).map((b) => ({
     day: b.day,
-    date: dateFromDayIndex(start, b.day),
+    date: dateFromDayIndex(start, b.day, state.settings.breaks),
     lighter: resultOf(state, b.easy),
     harder: resultOf(state, b.medium),
   }));
@@ -208,7 +208,7 @@ export function programRetrospective(state: AppState, phase: RetrospectivePhase,
  * within a week (shown as locked with its date). Returns the retrospective of each, oldest first.
  */
 export function visibleRetrospectives(state: AppState, today: string): Retrospective[] {
-  const todayIndex = dayIndex(state.settings.startDate, today);
+  const todayIndex = dayIndex(state.settings.startDate, today, state.settings.breaks);
   return RETROSPECTIVE_PHASES.map((phase) => programRetrospective(state, phase, today)).filter(
     (r) => r.reached || todayIndex >= r.phase.toDay - 7,
   );

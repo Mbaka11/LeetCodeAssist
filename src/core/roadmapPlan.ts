@@ -4,7 +4,7 @@
  * day is done as planned (the same forward run as the Calendar forecast: solo, on budget, no bonus).
  */
 import { catalogProblems, type CatalogId } from './catalog';
-import { addDays, compareDates } from './dates';
+import { addDays, compareDates, dateFromDayIndex } from './dates';
 import { materializePlan, planDay } from './planner';
 import { applyOutcome } from './reviews';
 import { getProblemStatus } from './state';
@@ -59,7 +59,7 @@ export function upcomingFirstDates(state: AppState, today: string, endDate: stri
 const empty = (): PlanCounts => ({ total: 0, worked: 0, planned: 0 });
 
 export function programEndDate(state: Pick<AppState, 'settings'>): string {
-  return addDays(state.settings.startDate, PROGRAM_LENGTH_DAYS - 1);
+  return dateFromDayIndex(state.settings.startDate, PROGRAM_LENGTH_DAYS, state.settings.breaks);
 }
 
 /** Counts for one catalog. Pass `upcoming` to reuse one forward run for both catalogs. */

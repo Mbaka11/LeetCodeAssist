@@ -11,7 +11,7 @@ import {
   isConsolidationDay,
 } from '../data/program';
 import { estimatedMinutes, expectedNewMinutes, isReviewType } from './activities';
-import { addDays, compareDates, dateFromDayIndex, dayIndex } from './dates';
+import { isBreakDay, addDays, compareDates, dateFromDayIndex, dayIndex } from './dates';
 import { coreNewCount, planDay } from './planner';
 import { dailyTargetMinutes, dayProgress, isPlanDone } from './state';
 import type { Activity, ActivityType, AppState, BudgetOverrides, Outcome } from './types';
@@ -59,6 +59,8 @@ export interface CalendarDay {
   date: string;
   /** 1-based program day. */
   dayIndex: number;
+  /** A day of a break: it has no program day of its own. */
+  isBreak: boolean;
   kind: 'past' | 'today' | 'future';
   /** Beyond day 60. Kept for callers that distinguish program work from later reviews. */
   overflow: boolean;
@@ -321,7 +323,7 @@ export function calendarBlock(day: number): { start: number; end: number } {
 
 /** Read-only weekly Practice links after the original program, optionally ending at the prep date. */
 export function calendarAppointments(state: AppState, throughDay: number): CalendarAppointment[] {
-  const prepDay = state.interviewPrep ? dayIndex(state.settings.startDate, state.interviewPrep.date) : undefined;
+  const prepDay = state.interviewPrep ? dayIndex(state.settings.startDate, state.interviewPrep.date, state.settings.breaks) : undefined;
   const lastDay = Math.min(throughDay, prepDay ?? throughDay);
   if (lastDay < FIRST_POST_PROGRAM_DAY) return [];
   const company = state.interviewPrep?.companyId;
@@ -334,7 +336,7 @@ export function calendarAppointments(state: AppState, throughDay: number): Calen
       id: `interview:${day}`,
       kind: 'interview',
       title,
-      date: dateFromDayIndex(state.settings.startDate, day),
+      date: dateFromDayIndex(state.settings.startDate, day, state.settings.breaks),
       href: '#/practice',
     });
   }
@@ -347,10 +349,12 @@ function buildDay(
   today: string,
   appointments: readonly CalendarAppointment[] = [],
 ): CalendarDay {
-  const index = dayIndex(state.settings.startDate, date);
+  const index = dayIndex(state.settings.startDate, date, state.settings.breaks);
+  const isBreak = isBreakDay(state.settings.breaks, date);
   const kind = date < today ? 'past' : date === today ? 'today' : 'future';
   const drafts =
-    kind === 'future' ? draftsAfterToday(state, date, index) : draftsUpToToday(state, date, today);
+    isBreak ? draftsUpToToday(state, date, today).filter((d) => d.entry.state === 'done')
+      : kind === 'future' ? draftsAfterToday(state, date, index) : draftsUpToToday(state, date, today);
   const planned = drafts.filter((d) => d.planned);
   const progress = dayProgress(state, date);
   const core = drafts.filter((d) => d.core);
@@ -360,9 +364,10 @@ function buildDay(
     date,
     dayIndex: index,
     kind,
+    isBreak,
     overflow: index > PROGRAM_LENGTH_DAYS,
-    isConsolidation: isConsolidationDay(index),
-    isBenchmark: BENCHMARKS.some((b) => b.day === index),
+    isConsolidation: !isBreak && isConsolidationDay(index),
+    isBenchmark: !isBreak && BENCHMARKS.some((b) => b.day === index),
     plannedCount: planned.length,
     plannedMinutes: planned.reduce((sum, d) => sum + d.entry.minutes, 0),
     doneCount: progress.doneCount,
@@ -383,12 +388,15 @@ function buildDay(
  * Days 1-60 are retained permanently. After day 60, show complete rolling 30-day blocks: the next block is
  * days 61-90, then 91-120, and so on. Scheduled activity dates can extend the visible range to their block.
  */
-export function calendarDays(state: AppState, today: string): CalendarDay[] {
+export function calendarDays(input: AppState, today: string): CalendarDay[] {
+  // A break still going is shown up to today; the days after it are drawn as training days.
+  const breaks = input.settings.breaks?.map((b) => (b.until === undefined ? { ...b, until: addDays(today, 1) } : b));
+  const state = breaks ? { ...input, settings: { ...input.settings, breaks } } : input;
   const start = state.settings.startDate;
   let lastDay = calendarBlock(FIRST_POST_PROGRAM_DAY).end;
   const consider = (date: string | undefined): void => {
     if (date === undefined) return;
-    const index = dayIndex(start, date);
+    const index = dayIndex(start, date, breaks);
     if (index > lastDay) lastDay = index;
   };
   for (const a of state.activities) {
@@ -416,7 +424,8 @@ export function calendarDays(state: AppState, today: string): CalendarDay[] {
     byDate.set(appointment.date, list);
   }
   const dates: string[] = [];
-  for (let i = 1; i <= lastDay; i += 1) dates.push(dateFromDayIndex(start, i));
+  const end = dateFromDayIndex(start, lastDay, breaks);
+  for (let date = start; date <= end; date = addDays(date, 1)) dates.push(date);
   return dates.map((date) => buildDay(state, date, today, byDate.get(date)));
 }
 
@@ -437,7 +446,7 @@ export function programProgress(state: AppState, today: string): ProgramProgress
       .filter((a) => a.type === 'new' && a.status === 'done' && inProgram.has(a.slug))
       .map((a) => a.slug),
   );
-  const index = dayIndex(state.settings.startDate, today);
+  const index = dayIndex(state.settings.startDate, today, state.settings.breaks);
   return {
     learned: learned.size,
     totalProblems: programGoal(),

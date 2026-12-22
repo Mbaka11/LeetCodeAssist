@@ -5,7 +5,7 @@ import { INTERVIEW_STEPS, type InterviewChecklist, type InterviewPrep, type Simu
 import { isConsolidationDay } from '../data/program';
 import { BUDGETED_TYPES, DIFFICULTIES } from './activities';
 import { catalogProblems, type CatalogId } from './catalog';
-import { addDays, dayIndex, isValidDateString } from './dates';
+import { isBreakDay, addDays, dayIndex, isValidDateString } from './dates';
 import { MISTAKE_TAGS } from './types';
 import type {
   ExtraProblem,
@@ -179,7 +179,18 @@ function validateSettings(value: unknown): Settings {
     eveningNotify: asString(o.eveningNotify, 'settings.eveningNotify'),
     language: asOneOf(o.language, ['python'], 'settings.language'),
   };
-  if (o.pausedUntil !== undefined) settings.pausedUntil = asDate(o.pausedUntil, 'settings.pausedUntil');
+  if (o.breaks !== undefined) {
+    if (!Array.isArray(o.breaks)) fail('settings.breaks', 'expected a list');
+    const breaks = o.breaks.map((value, i) => {
+      const b = asObject(value, `settings.breaks[${i}]`);
+      const from = asDate(b.from, `settings.breaks[${i}].from`);
+      if (b.until === undefined) return { from };
+      const until = asDate(b.until, `settings.breaks[${i}].until`);
+      if (until <= from) fail(`settings.breaks[${i}].until`, 'must be after from');
+      return { from, until };
+    });
+    if (breaks.length > 0) settings.breaks = breaks;
+  }
   if (o.roadmapView !== undefined) {
     settings.roadmapView = asOneOf(o.roadmapView, ROADMAP_VIEWS, 'settings.roadmapView');
   }
@@ -539,7 +550,7 @@ export function loggedTotals(state: AppState, today: string): { last7DaysMs: num
 
 /** Target minutes for `date`: 90 on consolidation days, otherwise the configured target. */
 export function dailyTargetMinutes(settings: Settings, date: string): number {
-  return isConsolidationDay(dayIndex(settings.startDate, date))
+  return isConsolidationDay(dayIndex(settings.startDate, date, settings.breaks))
     ? CONSOLIDATION_TARGET_MIN
     : settings.dailyTargetMin;
 }
@@ -584,19 +595,28 @@ export function computeStreak(state: AppState, today: string): Streak {
     if (entry.count >= 1 && entry.ms >= STREAK_MIN_LOGGED_MIN * 60_000) qualified.add(date);
   }
 
+  // A break neither counts nor breaks a run: idle break days are stepped over.
+  const step = (date: string, by: 1 | -1): string => {
+    let next = addDays(date, by);
+    while (!qualified.has(next) && isBreakDay(state.settings.breaks, next) && next <= today && next >= state.settings.startDate) {
+      next = addDays(next, by);
+    }
+    return next;
+  };
+
   let longest = 0;
   for (const date of qualified) {
-    if (qualified.has(addDays(date, -1))) continue; // not the start of a run
+    if (qualified.has(step(date, -1))) continue; // not the start of a run
     let length = 1;
-    while (qualified.has(addDays(date, length))) length += 1;
+    for (let next = step(date, 1); qualified.has(next); next = step(next, 1)) length += 1;
     longest = Math.max(longest, length);
   }
 
-  let cursor = qualified.has(today) ? today : addDays(today, -1);
+  let cursor = qualified.has(today) ? today : step(today, -1);
   let current = 0;
   while (qualified.has(cursor)) {
     current += 1;
-    cursor = addDays(cursor, -1);
+    cursor = step(cursor, -1);
   }
   return { current, longest };
 }

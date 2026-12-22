@@ -75,14 +75,39 @@ export function diffDays(from: string, to: string): number {
   return toUtcDayNumber(to) - toUtcDayNumber(from);
 }
 
-/** 1-based program day: `startDate` is day 1. Dates before the start give values <= 0. */
-export function dayIndex(startDate: string, date: string): number {
-  return diffDays(startDate, date) + 1;
+/** Days that do not count in the program: from `from` up to, not including, `until` (absent: still going). */
+export interface Break {
+  from: string;
+  until?: string;
 }
 
-/** Inverse of `dayIndex`. */
-export function dateFromDayIndex(startDate: string, index: number): string {
-  return addDays(startDate, index - 1);
+export function isBreakDay(breaks: readonly Break[] | undefined, date: string): boolean {
+  return (breaks ?? []).some((b) => date >= b.from && (b.until === undefined || date < b.until));
+}
+
+/**
+ * 1-based program day: `startDate` is day 1 and break days do not count (a break day keeps the number of the last
+ * training day). Dates before the start give values <= 0. Breaks must not overlap.
+ */
+export function dayIndex(startDate: string, date: string, breaks?: readonly Break[]): number {
+  let skipped = 0;
+  for (const b of breaks ?? []) {
+    const first = b.from > startDate ? b.from : startDate;
+    const last = b.until !== undefined && addDays(b.until, -1) < date ? addDays(b.until, -1) : date;
+    if (first <= last) skipped += diffDays(first, last) + 1;
+  }
+  return diffDays(startDate, date) + 1 - skipped;
+}
+
+/** The training date of program day `index`. A break that is still going has no known end and is not skipped. */
+export function dateFromDayIndex(startDate: string, index: number, breaks?: readonly Break[]): string {
+  let date = addDays(startDate, index - 1);
+  if (index < 1) return date;
+  for (const b of [...(breaks ?? [])].sort((x, y) => (x.from < y.from ? -1 : 1))) {
+    const first = b.from > startDate ? b.from : startDate;
+    if (b.until !== undefined && first < b.until && first <= date) date = addDays(date, diffDays(first, b.until));
+  }
+  return date;
 }
 
 export function compareDates(a: string, b: string): number {

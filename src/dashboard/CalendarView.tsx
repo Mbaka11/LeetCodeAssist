@@ -139,7 +139,7 @@ function DayCell({
       aria-describedby={describedBy}
     >
       <span className="cal-head">
-        <strong>Day {day.dayIndex}</strong>
+        <strong>{day.isBreak ? 'Break' : `Day ${day.dayIndex}`}</strong>
         <span className="muted">{formatDate(day.date)}</span>
       </span>
       <span className="cal-badges">
@@ -221,7 +221,7 @@ export function DayPopoverContent({
     <>
       <p className="cal-popover-title">
         <strong>
-          Day {day.dayIndex} · {formatDate(day.date)}
+          {day.isBreak ? 'Break' : `Day ${day.dayIndex}`} · {formatDate(day.date)}
         </strong>
         {projected ? <Badge tone="warn">projected</Badge> : null}
       </p>
@@ -296,7 +296,7 @@ function DayPopover({
     <div
       id={id}
       role="group"
-      aria-label={`Plan for day ${day.dayIndex}`}
+      aria-label={day.isBreak ? `Break, ${day.date}` : `Plan for day ${day.dayIndex}`}
       className={`cal-popover${alignEnd ? ' cal-popover-end' : ''}`}
       hidden={!open}
     >
@@ -500,7 +500,7 @@ function DayDetail({
   const [error, setError] = useState<string | null>(null);
   const moving = day.entries.find((e) => e.id === movingId && e.movable);
   return (
-    <Card title={`Day ${day.dayIndex} · ${formatDate(day.date)}`}>
+    <Card title={`${day.isBreak ? 'Break' : `Day ${day.dayIndex}`} · ${formatDate(day.date)}`}>
       <p className="muted">
         Target {formatMinutes(day.targetMinutes)}
         {day.kind === 'future'

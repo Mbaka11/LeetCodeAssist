@@ -65,7 +65,7 @@ export function RoadmapProblemList({
               <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>
               {plannedOn && planInfo ? (
                 <span className="muted planned-day" title={`The plan starts it on ${plannedOn} if every day is done as planned`}>
-                  Planned · Day {dayIndex(planInfo.startDate, plannedOn)}
+                  Planned · Day {dayIndex(planInfo.startDate, plannedOn, planInfo.breaks)}
                 </span>
               ) : null}
               <LeetCodeLink href={problem.url} openPanel />

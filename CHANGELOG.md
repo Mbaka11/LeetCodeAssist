@@ -3,6 +3,10 @@
 All notable changes to LeetCode Assist. The stored data format (`version: 1`) is unchanged: all new
 fields are optional, so data saved by earlier versions keeps working.
 
+## 0.22.0
+
+- Breaks replace the 0.21.0 pause. Break days do not count: the calendar shows them as "Break", program days go on where they stopped and past days keep their number. Start one from Settings > Break (today or an earlier date, with an optional first day back) and end it from Today. Reviews keep their spacing and an idle break does not reset the streak.
+
 ## 0.21.0
 
 - Pause the bootcamp (Settings > Pause the bootcamp): pick the first day back. Nothing is planned until then and the program moves forward by the paused days, so Day N restarts on the return date and you do not fall behind. Started attempts restart on that day. "Resume today" ends the pause early.

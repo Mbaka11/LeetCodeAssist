@@ -106,7 +106,7 @@ function rowOf(state: AppState, activity: Activity, replaced: ReadonlySet<string
     id: activity.id,
     date,
     ...(done && activity.completedAtMs !== undefined ? { completedAtMs: activity.completedAtMs } : {}),
-    programDay: dayIndex(state.settings.startDate, date),
+    programDay: dayIndex(state.settings.startDate, date, state.settings.breaks),
     type: activity.type,
     slug: activity.slug,
     title: problem?.title ?? activity.slug,

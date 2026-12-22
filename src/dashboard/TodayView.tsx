@@ -9,9 +9,9 @@ import { ProgressBar } from '../components/ProgressBar';
 import { Stat } from '../components/Stat';
 import { WorkedTotal } from '../components/WorkedTotal';
 import { isReviewType } from '../core/activities';
-import { dayIndex, diffDays, trainingDateFromTimestamp, trainingDayStart } from '../core/dates';
+import { diffDays, isBreakDay, trainingDateFromTimestamp, trainingDayStart } from '../core/dates';
 import { planDay, type PlanItem } from '../core/planner';
-import { isPaused, needsDailyRepair } from '../lib/commands';
+import { needsDailyRepair } from '../lib/commands';
 import { needsBenchmarkBackfill, needsBonusSimplify } from '../core/reviews';
 import { computeStreak, dailyTargetMinutes } from '../core/state';
 import { elapsedMs } from '../core/timer';
@@ -60,18 +60,14 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
     if (needsMaterializing) actions.materializeToday().catch(console.error);
   }, [needsMaterializing, actions, state, today]);
 
-  if (isPaused(state.settings, today)) {
+  if (isBreakDay(state.settings.breaks, today)) {
     return (
       <div className="stack narrow-left">
-        <Card title="Bootcamp paused">
-          <p>
-            Paused until <strong>{formatDate(state.settings.pausedUntil!)}</strong>. No plan, no reviews, nothing
-            falls behind: Day {dayIndex(state.settings.startDate, state.settings.pausedUntil!)} restarts then. Your
-            streak only needs the LeetCode daily below.
-          </p>
+        <Card title="Break">
+          <p>No plan, and these days do not count. Your program goes on where it stopped.</p>
           <div className="row">
-            <Button variant="primary" onClick={() => report(actions.resumeProgram())}>
-              Resume today
+            <Button variant="primary" onClick={() => report(actions.endBreak())}>
+              End break
             </Button>
             <a href="#/practice">Free practice</a>
           </div>

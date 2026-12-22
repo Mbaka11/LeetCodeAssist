@@ -392,56 +392,74 @@ export function toggleChecked(state: AppState, slug: string): AppState {
 }
 
 /** Applies a settings change; throws `StateValidationError` when the result is invalid. */
-/** True while the bootcamp is paused on `today`. */
-export function isPaused(settings: Settings, today: string): boolean {
-  return settings.pausedUntil !== undefined && compareDates(today, settings.pausedUntil) < 0;
+/**
+ * Moves the unfinished work out of a break of `days` days that starts on `from`: reviews keep their spacing (they move
+ * by the length of the break) and unopened new problems and benchmarks come back on `back`, the first day after it.
+ */
+function moveWork(activities: Activity[], from: string, days: number, back: string): Activity[] {
+  return activities.map((a) => {
+    if (a.daily || a.status !== 'planned' || a.dueDate < from) return a;
+    const dueDate = a.type === 'new' || a.type === 'benchmark' ? back : addDays(a.dueDate, days);
+    return { ...a, dueDate };
+  });
+}
+
+/** Attempts still running restart from scratch after a break. */
+function resetStarted(activities: Activity[]): Activity[] {
+  return activities.map((a) => {
+    if (a.daily || a.status !== 'in_progress') return a;
+    const { approachMs: _approach, hintsUsed: _hints, ...rest } = a;
+    return { ...rest, status: 'planned', timer: createTimer() };
+  });
 }
 
 /**
- * Pauses the bootcamp from today until `until` (the first training day back). The program does not fall behind:
- * `startDate` and every planned (or started) activity move forward by the paused days, so program day N is still day N
- * when you return. Started attempts restart from scratch; the optional LeetCode daily is untouched.
+ * Takes a break from `from` (today or earlier) until `until`, the first day back (absent: until `endBreak`). Break
+ * days do not count: program day numbers go on where they stopped, and past days keep theirs.
  */
-export function pauseProgram(state: AppState, now: number, until: string): AppState {
+export function startBreak(state: AppState, now: number, from: string, until?: string): AppState {
   const today = trainingDateFromTimestamp(now);
-  if (!isValidDateString(until) || compareDates(until, today) <= 0) {
-    throw new Error('Choose a return date after today.');
+  if (!isValidDateString(from) || from > today || from < state.settings.startDate) {
+    throw new Error('A break starts today or on an earlier day of the program.');
   }
-  if (isPaused(state.settings, today)) throw new Error('The bootcamp is already paused. Resume it first to change the date.');
-  const days = diffDays(today, until);
-  const activities = state.activities.map((a): Activity => {
-    if (a.daily) return a;
-    if (a.status === 'in_progress') {
-      const { approachMs: _approach, hintsUsed: _hints, ...rest } = a;
-      return { ...rest, status: 'planned', timer: createTimer(), dueDate: until };
-    }
-    if (a.status === 'planned' && compareDates(a.dueDate, today) >= 0) return { ...a, dueDate: addDays(a.dueDate, days) };
-    return a;
-  });
+  if (until !== undefined && (!isValidDateString(until) || until <= from)) {
+    throw new Error('The first day back must be after the start of the break.');
+  }
+  const breaks = state.settings.breaks ?? [];
+  if (breaks.some((b) => (b.until === undefined || from < b.until) && (until === undefined || b.from < until))) {
+    throw new Error('This overlaps another break.');
+  }
+  let activities = resetStarted(state.activities);
+  // The length of an open break is only known when it ends.
+  if (until !== undefined) {
+    activities = moveWork(activities, from, diffDays(from, until), until > today ? until : today);
+  }
   return validateState({
     ...state,
     activities,
-    settings: { ...state.settings, startDate: addDays(state.settings.startDate, days), pausedUntil: until },
+    settings: { ...state.settings, breaks: [...breaks, until === undefined ? { from } : { from, until }] },
   });
 }
 
-/** Ends the pause now: undoes the unused part of the shift so the program restarts today. */
-export function resumeProgram(state: AppState, now: number): AppState {
+/** Ends the break covering today: today counts again. */
+export function endBreak(state: AppState, now: number): AppState {
   const today = trainingDateFromTimestamp(now);
-  const { pausedUntil, ...rest } = state.settings;
-  if (pausedUntil === undefined) return state;
-  const remaining = Math.max(0, diffDays(today, pausedUntil));
-  const activities = remaining === 0
-    ? state.activities
-    : state.activities.map((a): Activity =>
-      !a.daily && a.status === 'planned' && compareDates(a.dueDate, pausedUntil) >= 0
-        ? { ...a, dueDate: addDays(a.dueDate, -remaining) }
-        : a);
-  return validateState({
-    ...state,
-    activities,
-    settings: { ...rest, startDate: addDays(rest.startDate, -remaining) },
-  });
+  const breaks = state.settings.breaks ?? [];
+  const current = breaks.find((b) => today >= b.from && (b.until === undefined || today < b.until));
+  if (current === undefined) return state;
+  const others = breaks.filter((b) => b !== current);
+  // A break ended on its first day never happened.
+  const next = current.from === today ? others : [...others, { from: current.from, until: today }];
+  const activities = current.until === undefined
+    ? moveWork(state.activities, current.from, diffDays(current.from, today), today)
+    : moveWork(state.activities, current.until, -diffDays(today, current.until), today);
+  return validateState({ ...state, activities, settings: { ...state.settings, breaks: next } });
+}
+
+/** Forgets a break entered by mistake: its days count again. Due dates already moved stay where they are. */
+export function removeBreak(state: AppState, from: string): AppState {
+  const breaks = (state.settings.breaks ?? []).filter((b) => b.from !== from);
+  return validateState({ ...state, settings: { ...state.settings, breaks } });
 }
 
 export function updateSettings(state: AppState, change: Partial<Settings>): AppState {

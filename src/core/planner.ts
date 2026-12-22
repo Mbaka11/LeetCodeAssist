@@ -18,7 +18,7 @@ import {
   isReviewType,
 } from './activities';
 import { BONUS_SLOTS, openBonusOffers, selectBonusSlugs, type BonusHold } from './bonus';
-import { compareDates, dateFromDayIndex, dayIndex, diffDays } from './dates';
+import { isBreakDay, compareDates, dateFromDayIndex, dayIndex, diffDays } from './dates';
 import {
   dueLongReviews,
   isPromotedBonusActivity,
@@ -203,7 +203,7 @@ export function planDay(
   const benchmarkSlugs = new Set(benchmarks.flatMap((item) => [item.easy, item.medium]));
   const bonusPool = requestedBonusPool.filter((slug) => !isPremiumProblem(slug) && !benchmarkSlugs.has(slug));
   const poolSlugs = new Set(bonusPool);
-  const index = dayIndex(settings.startDate, date);
+  const index = dayIndex(settings.startDate, date, settings.breaks);
   const consolidation = isConsolidationDay(index);
   const benchmark = benchmarks.find((b) => b.day === index);
   const capMinutes = settings.dailyCapMin;
@@ -321,8 +321,8 @@ export function planDay(
     pace,
   };
   if (index < 1) return empty;
-  // Paused bootcamp: nothing is planned, nothing becomes overdue. Pausing already moved the work to the return date.
-  if (settings.pausedUntil !== undefined && compareDates(date, settings.pausedUntil) < 0) return empty;
+  // On a break nothing is planned and nothing becomes overdue (ending it moves the planned work forward).
+  if (isBreakDay(settings.breaks, date)) return empty;
 
   // 1. Reviews: mandatory (started or finished today) plus due/overdue planned ones.
   const reviewItems: PlanItem[] = [];
@@ -375,7 +375,7 @@ export function planDay(
   // Recover fixed pairs even if Chrome was closed on their original day; reuse IDs on every render.
   const missedBenchmarks: PlanItem[] = [];
   for (const past of benchmarks.filter((b) => b.day < index)) {
-    const dueDate = dateFromDayIndex(settings.startDate, past.day);
+    const dueDate = dateFromDayIndex(settings.startDate, past.day, settings.breaks);
     for (const slug of [past.easy, past.medium]) {
       // Reserved benchmark slugs are unique. A start-date edit must not recreate a pair
       // that was already worked, skipped or planned under the former schedule.

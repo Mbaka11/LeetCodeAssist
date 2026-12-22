@@ -290,6 +290,7 @@ export function RoadmapView({ state, actions }: { state: AppState; actions: AppA
     const upcoming = upcomingFirstDates(state, today, end);
     return {
       startDate: state.settings.startDate,
+      breaks: state.settings.breaks,
       plans: {
         neetcode150: roadmapPlan(state, 'neetcode150', today, upcoming),
         blind75: roadmapPlan(state, 'blind75', today, upcoming),

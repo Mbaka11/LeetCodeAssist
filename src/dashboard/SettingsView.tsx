@@ -5,7 +5,7 @@ import { NotesMarkdownExport } from '../components/NotesMarkdownExport';
 import { TEXT_SIZES, TEXT_SIZE_LABELS, THEMES, THEME_LABELS, saveAppearance, useAppearance, type TextSize, type ThemePreference } from '../lib/appearance';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { PauseCard } from '../components/PauseCard';
+import { BreakCard } from '../components/BreakCard';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { BUDGETED_TYPES, DEFAULT_BUDGETS, DIFFICULTIES, effectiveBudgets } from '../core/activities';
 import { CALIBRATION_MARGIN, CALIBRATION_MIN_SAMPLES, calibrateBudgets, type CalibrationCell } from '../core/calibration';
@@ -439,7 +439,7 @@ export function SettingsView({ state, actions }: { state: AppState; actions: App
           setMessage={setMessage}
         />
       </Card>
-      <PauseCard settings={state.settings} actions={actions} />
+      <BreakCard settings={state.settings} actions={actions} />
       <Card title="Time budgets (minutes)">
         <Explain summary="What the budgets do">
         <p>
