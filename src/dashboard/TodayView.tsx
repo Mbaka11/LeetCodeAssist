@@ -11,7 +11,7 @@ import { WorkedTotal } from '../components/WorkedTotal';
 import { isReviewType } from '../core/activities';
 import { diffDays, isBreakDay, trainingDateFromTimestamp, trainingDayStart } from '../core/dates';
 import { planDay, type PlanItem } from '../core/planner';
-import { needsDailyRepair } from '../lib/commands';
+import { needsDailyRepair, needsPauseRepair } from '../lib/commands';
 import { needsBenchmarkBackfill, needsBonusSimplify } from '../core/reviews';
 import { computeStreak, dailyTargetMinutes } from '../core/state';
 import { elapsedMs } from '../core/timer';
@@ -55,7 +55,8 @@ export function TodayView({ state, actions }: { state: AppState; actions: AppAct
     plan.missedBenchmarks.some((item) => !item.persisted) ||
     needsBenchmarkBackfill(state) ||
     needsBonusSimplify(state) ||
-    needsDailyRepair(state);
+    needsDailyRepair(state) ||
+    needsPauseRepair(state);
   useEffect(() => {
     if (needsMaterializing) actions.materializeToday().catch(console.error);
   }, [needsMaterializing, actions, state, today]);

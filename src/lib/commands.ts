@@ -21,9 +21,34 @@ import { createTimer, pauseTimer, resumeTimer, startTimer } from '../core/timer'
 import { MISTAKE_TAGS } from '../core/types';
 import type { Activity, AppState, Difficulty, MistakeTag, Note, Outcome, ReviewType, Settings } from '../core/types';
 
+/**
+ * One-time repair of the 0.21.0 "pause", which moved `startDate` a week forward (16 to 23 October 2026) and planned
+ * work with it. Puts the start back and records the week off as a break. Work finished before the stored start date
+ * is what shows the date was moved.
+ */
+export function needsPauseRepair(state: AppState): boolean {
+  return state.settings.startDate === '2026-10-23' && state.settings.breaks === undefined &&
+    state.activities.some((a) => a.status === 'done' && a.completedAt !== undefined && a.completedAt < '2026-10-23');
+}
+
+export function repairPauseShift(state: AppState): AppState {
+  if (!needsPauseRepair(state)) return state;
+  const activities = state.activities.map((a) => {
+    if (a.daily || a.status !== 'planned' || a.dueDate < '2026-12-16') return a;
+    if ((a.type === 'new' || a.type === 'benchmark') && a.dueDate <= '2026-12-23') return { ...a, dueDate: '2026-12-22' };
+    // The pause added 7 days; the break is 6.
+    return a.dueDate >= '2026-12-23' ? { ...a, dueDate: addDays(a.dueDate, -1) } : a;
+  });
+  return validateState({
+    ...state,
+    activities: withoutDuplicateCards(activities),
+    settings: { ...state.settings, startDate: '2026-10-16', breaks: [{ from: '2026-12-16', until: '2026-12-22' }] },
+  });
+}
+
 /** Persists the activities of today's plan (new problems, benchmarks, bonus) so timers can persist. */
 export function materializeToday(state: AppState, now: number): AppState {
-  const backfilled = simplifyBonusReviews(backfillBenchmarkReviews(repairDailyActivities(state)));
+  const backfilled = simplifyBonusReviews(backfillBenchmarkReviews(repairDailyActivities(repairPauseShift(state))));
   return materializePlan(backfilled, planDay(backfilled, trainingDateFromTimestamp(now)));
 }
 
@@ -392,16 +417,28 @@ export function toggleChecked(state: AppState, slug: string): AppState {
 }
 
 /** Applies a settings change; throws `StateValidationError` when the result is invalid. */
+/** Unopened new or benchmark cards of several days can land on the same day: keep one per problem. */
+function withoutDuplicateCards(activities: Activity[]): Activity[] {
+  const seen = new Set<string>();
+  return activities.filter((a) => {
+    if (a.daily || a.status !== 'planned' || (a.type !== 'new' && a.type !== 'benchmark')) return true;
+    const key = `${a.type}:${a.slug}:${a.dueDate}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * Moves the unfinished work out of a break of `days` days that starts on `from`: reviews keep their spacing (they move
  * by the length of the break) and unopened new problems and benchmarks come back on `back`, the first day after it.
  */
 function moveWork(activities: Activity[], from: string, days: number, back: string): Activity[] {
-  return activities.map((a) => {
+  return withoutDuplicateCards(activities.map((a) => {
     if (a.daily || a.status !== 'planned' || a.dueDate < from) return a;
     const dueDate = a.type === 'new' || a.type === 'benchmark' ? back : addDays(a.dueDate, days);
     return { ...a, dueDate };
-  });
+  }));
 }
 
 /** Attempts still running restart from scratch after a break. */

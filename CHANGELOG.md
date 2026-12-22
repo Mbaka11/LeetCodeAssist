@@ -3,6 +3,10 @@
 All notable changes to LeetCode Assist. The stored data format (`version: 1`) is unchanged: all new
 fields are optional, so data saved by earlier versions keeps working.
 
+## 0.22.1
+
+- Repair data moved by the 0.21.0 pause: start date back to 16 October 2026, 16 to 21 December recorded as a break.
+
 ## 0.22.0
 
 - Breaks replace the 0.21.0 pause. Break days do not count: the calendar shows them as "Break", program days go on where they stopped and past days keep their number. Start one from Settings > Break (today or an earlier date, with an optional first day back) and end it from Today. Reviews keep their spacing and an idle break does not reset the streak.
